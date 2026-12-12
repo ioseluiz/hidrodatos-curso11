@@ -1,0 +1,48 @@
+# =====================================================================
+# Curso 11 · HidroDatos · Actividad 1.3 (perfilado de fuentes)
+# Estrategia: LISTA BLANCA. Se ignora todo y solo se permite lo
+# estrictamente necesario para ejecutar el notebook de la Actividad 1.3.
+# Para agregar algo nuevo al repo, añada una línea "!ruta" en esta lista.
+# =====================================================================
+
+# 1) Ignorar todo lo que está en la raíz
+/*
+
+# 2) Raíz: notebook, dependencias y documentación
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/.env.ejemplo
+!/actividad_1.3_jlmunoz.ipynb
+
+# 3) Contenedor PostgreSQL/PostGIS (fuente F1)
+!/docker-hidrodatos/
+
+# 4) Recursos del curso: solo datasets y scripts de base de datos
+!/Recursos-Cuaderno-de-trabajo/
+/Recursos-Cuaderno-de-trabajo/*
+
+#    4a) Datasets usados en la Actividad 1.3
+!/Recursos-Cuaderno-de-trabajo/01-Datasets/
+#        Archivos de actividades posteriores (no se usan en la 1.3)
+/Recursos-Cuaderno-de-trabajo/01-Datasets/F2_activos/activos_catalogo_v2_esquema_cambiado.csv
+/Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/muestra_actividad_2_1.csv
+/Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py
+
+#    4b) Scripts que crean y cargan la base (los usa docker-hidrodatos)
+!/Recursos-Cuaderno-de-trabajo/02 Base de datos/
+/Recursos-Cuaderno-de-trabajo/02 Base de datos/03_simular_cambios_incrementales.sql
+/Recursos-Cuaderno-de-trabajo/02 Base de datos/04_reiniciar_entorno.sql
+
+# 5) Nunca subir, esté donde esté (estas reglas van al final para ganar)
+.env
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+*.pdf
+*.pptx
+*.zip
+*.xlsx

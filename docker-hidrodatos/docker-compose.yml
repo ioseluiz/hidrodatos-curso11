@@ -1,0 +1,22 @@
+# PostgreSQL 17 + PostGIS 3.5 para el caso HidroDatos (Curso 11).
+# Al crear el volumen por primera vez ejecuta los scripts 01 y 02 de "02 Base de datos".
+services:
+  hidrodatos-db:
+    image: imresamu/postgis:17-3.5        # multiarquitectura: corre nativo en Apple Silicon
+    container_name: hidrodatos-db
+    env_file: .env
+    ports:
+      - "${HOST_PORT:-5433}:5432"         # 5433 en el Mac: el 5432 lo usa tu PostgreSQL local
+    volumes:
+      - hidrodatos_data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - "../Recursos-Cuaderno-de-trabajo/02 Base de datos:/scripts:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  hidrodatos_data:
