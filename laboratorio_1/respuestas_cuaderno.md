@@ -31,6 +31,8 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 
 **Estrategia de carga en Gold:** reemplazo de partición por fecha (DELETE + INSERT de los días tocados por la ejecución, en una transacción).
 
+**Versión gráfica:** `evidencias/Diagrama_Flujo_Laboratorio_1.png` (y `.pdf` tamaño carta) resume esta tabla, el orquestador y los resultados en una página. También está al final del notebook.
+
 **Control:** `etl_control.watermark` con 2 fuentes incrementales (`ordenes_trabajo`, `lecturas_api`), inicializada en `1900-01-01`.
 
 | Respaldo | Notebook |

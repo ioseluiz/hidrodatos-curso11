@@ -28,7 +28,11 @@ laboratorio_1/
 │   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
 │   ├── 04a…04e_silver_*.sql        # Paso 4: un script por tabla Silver
 │   └── 05a, 05b_gold_*.sql         # Paso 5: productos Gold
-└── evidencias/             # Capturas, diagrama de flujo y PDF del notebook
+└── evidencias/
+    ├── Diagrama_Flujo_Laboratorio_1.png   # Diagrama del pipeline implementado (al final del notebook)
+    ├── Diagrama_Flujo_Laboratorio_1.pdf   # El mismo diagrama, tamaño carta horizontal
+    ├── diagrama_flujo_laboratorio_1.html  # Fuente editable del diagrama (SVG)
+    └── Laboratorio_1_Notebook_Evidencia.pdf  # Notebook ejecutado completo, con todas las evidencias
 ```
 
 El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos-Cuaderno-de-trabajo/04 Código Base/etl_hidrodatos.py`), completando sus bloques `TODO`. Se separa del notebook porque en el Laboratorio 3 un DAG de Airflow importará estas mismas funciones.
@@ -60,11 +64,11 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 ## Evidencias que pide el cuaderno
 
 - [x] Código en Git (paquete `hidrodatos/`, scripts `sql/` y notebook)
-- [x] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold): tabla de 4 columnas en `respuestas_cuaderno.md` · *pendiente: imagen actualizada en `evidencias/`*
+- [x] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold): tabla de 4 columnas en `respuestas_cuaderno.md` · imagen `evidencias/Diagrama_Flujo_Laboratorio_1.png` (y `.pdf` tamaño carta), también incrustada al final del notebook
 - [x] Mapeo de transformaciones por capa (`respuestas_cuaderno.md`, sección 2)
 - [x] Tabla de idempotencia: 3 ejecuciones (inicial, repetida y con 10 órdenes nuevas) · Evidencia 8.5
 - [x] Simulación de errores: API con error 500, archivo inexistente, fecha inválida y caída de conexión en Silver · Evidencias 7.1 a 7.5
-- [x] Capturas de las tablas Bronze, Silver y Gold (Evidencias 3.x, 4.x y 5.x del notebook) · *pendiente: PDF del notebook en `evidencias/`*
+- [x] Capturas de las tablas Bronze, Silver y Gold (Evidencias 3.x, 4.x y 5.x del notebook) · PDF completo del notebook: `evidencias/Laboratorio_1_Notebook_Evidencia.pdf`
 - [x] Reflexión: desafíos de la carga incremental y la idempotencia (`respuestas_cuaderno.md`, sección 5)
 
 ## Decisiones tomadas
