@@ -34,7 +34,12 @@
 /Recursos-Cuaderno-de-trabajo/02 Base de datos/03_simular_cambios_incrementales.sql
 /Recursos-Cuaderno-de-trabajo/02 Base de datos/04_reiniciar_entorno.sql
 
-# 5) Nunca subir, esté donde esté (estas reglas van al final para ganar)
+# 5) Evidencias de la actividad (PDF del notebook, boceto del flujo y su fuente)
+!/evidencias/
+#    El HTML exportado del notebook es un intermedio para generar el PDF
+/evidencias/actividad_1.3_jlmunoz.html
+
+# 6) Nunca subir, esté donde esté (estas reglas van al final para ganar)
 .env
 venv/
 .venv/
@@ -46,3 +51,6 @@ __pycache__/
 *.pptx
 *.zip
 *.xlsx
+
+# 7) Excepción: los PDF de evidencias sí se suben (va después de *.pdf para ganar)
+!/evidencias/*.pdf
