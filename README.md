@@ -1,18 +1,57 @@
-# HidroDatos · Actividad 1.3 · Perfilado de fuentes
+# Curso 11 · Procesos ETL/ELT Avanzados y Calidad de Datos
 
-**Curso 11 · Procesos ETL/ELT Avanzados y Calidad de Datos** (Diplomado en Ingeniería de Datos con Especialización en SIG)
+| | |
+|---|---|
+| **Estudiante** | José Luis Muñoz |
+| **Correo** | jluis.munoz@usma.com.pa |
+| **Programa** | Diplomado Ingeniería de Datos |
+| **Curso** | Curso 11 - Procesos ETL/ELT Avanzados y Calidad de Datos |
+| **Caso integrador** | HidroDatos (datos ficticios con fines didácticos) |
 
-Notebook que perfila las cinco fuentes del caso integrador HidroDatos: filas, clave, nulos, duplicados y, para las fuentes geoespaciales, CRS y validez de geometrías. Con ese perfil se decide el patrón de carga y el destino en Bronze.
+Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL 17 + PostGIS 3.5.
 
-| ID | Fuente | Formato | Cómo la lee el notebook |
+| ID | Fuente | Formato | Patrón de carga |
 |---|---|---|---|
-| F1 | Órdenes de trabajo | PostgreSQL · `mant.ordenes_trabajo` | `pd.read_sql` desde el contenedor Docker |
-| F2 | Catálogo de activos | CSV | `pd.read_csv` |
-| F3 | Lecturas hidrometeorológicas | CSV (extracto de la API) | `pd.read_csv` |
-| F4 | Estaciones | GeoPackage (EPSG:32617) | `gpd.read_file` |
-| F5 | Subcuencas | Shapefile (EPSG:4326) | `gpd.read_file` |
+| F1 | Órdenes de trabajo | PostgreSQL · `mant.ordenes_trabajo` | Incremental por `updated_at` |
+| F2 | Catálogo de activos | CSV | Completa |
+| F3 | Lecturas hidrometeorológicas | API REST (`?desde=`) · extracto en CSV | Incremental por `ts` |
+| F4 | Estaciones | GeoPackage (EPSG:32617) | Completa |
+| F5 | Subcuencas | Shapefile (EPSG:4326) | Completa |
 
-> Datos ficticios con fines didácticos.
+---
+
+## Contenido
+
+| Actividad | Sesión | Tipo | Carpeta o archivo | Estado |
+|---|---|---|---|---|
+| 1.3 · Perfilado de fuentes del caso | 1 | Formativa | `actividad_1.3_jlmunoz.ipynb` · `evidencias/` | ✅ |
+| **Laboratorio No. 1** · Construcción de un pipeline ETL/ELT multifuente | 1 | Sumativa 20 % | [`laboratorio_1/`](laboratorio_1/README.md) | ✅ |
+
+### Actividad 1.3 · Perfilado de fuentes
+
+Notebook que perfila las cinco fuentes: filas, clave, nulos, duplicados y, para las fuentes geoespaciales, CRS y validez de las geometrías. Con ese perfil se decide el patrón de carga y el destino en Bronze.
+
+**Evidencias** en `evidencias/`:
+- `Actividad_1.3_Notebook_Evidencia.pdf`: el notebook ejecutado.
+- `Boceto_Flujo_HidroDatos.png` / `.pdf`: el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
+
+### Laboratorio No. 1 · Pipeline ETL/ELT multifuente
+
+Pipeline en Python y SQL que extrae las 5 fuentes y las carga en Bronze, Silver y Gold, con carga incremental, idempotencia y manejo de errores. Se construyó paso a paso (Pasos 0 a 8 del cuaderno); el detalle de cada decisión está en [`laboratorio_1/README.md`](laboratorio_1/README.md).
+
+| Componente | Contenido |
+|---|---|
+| `laboratorio_1/hidrodatos/` | Paquete Python separado por responsabilidad: `config`, `db`, `control`, `entorno`, `extraccion`, `bronze`, `silver`, `gold`, `verificacion` y `pipeline` |
+| `laboratorio_1/sql/` | Transformaciones ELT ejecutadas dentro de PostgreSQL: homologación, 5 tablas Silver y 2 productos Gold |
+| `laboratorio_1/laboratorio_1.ipynb` | Ejecución paso a paso con todas las evidencias |
+| `laboratorio_1/respuestas_cuaderno.md` | Las 5 tablas del cuaderno (págs. 9 a 11), llenas con resultados reales |
+| `laboratorio_1/evidencias/` | Diagrama de flujo del pipeline implementado (PNG y PDF) y PDF del notebook ejecutado |
+
+**Resultados principales:**
+- **Silver:** 61 918 órdenes, 1 500 activos (1 560 sin duplicados), 53 712 lecturas, 40 estaciones y 12 subcuencas en EPSG:32617.
+- **Gold:** `disponibilidad_activos_diaria` (34 231 filas) y `lluvia_subcuenca_diaria` (168 filas, unión espacial estación–subcuenca).
+- **Idempotencia:** 3 ejecuciones seguidas con 61 918 → 0 → 35 registros leídos (10 insertados y 25 actualizados con el script 03), 0 duplicados.
+- **Errores:** 4 fallas provocadas y controladas (API con error 500, CSV inexistente, fecha inválida y caída real de la conexión durante Silver).
 
 ---
 
@@ -20,24 +59,35 @@ Notebook que perfila las cinco fuentes del caso integrador HidroDatos: filas, cl
 
 ```
 curso_11/
-├── actividad_1.3_jlmunoz.ipynb      # Notebook de la actividad
+├── README.md                        # Este archivo: guía general del curso
 ├── requirements.txt                 # Dependencias de Python (versiones fijas)
-├── .env.ejemplo                     # Plantilla de conexión del notebook → copiar a .env
+├── .env.ejemplo                     # Plantilla de conexión → copiar a .env
+├── actividad_1.3_jlmunoz.ipynb      # Actividad 1.3
+├── evidencias/                      # Evidencias de la Actividad 1.3
+├── laboratorio_1/                   # Laboratorio No. 1 (ver su README)
+│   ├── hidrodatos/                  # Paquete del pipeline
+│   ├── sql/                         # Scripts ELT (Silver y Gold)
+│   ├── evidencias/                  # Diagrama y PDF del notebook
+│   ├── laboratorio_1.ipynb
+│   ├── respuestas_cuaderno.md
+│   └── README.md
 ├── docker-hidrodatos/
 │   ├── docker-compose.yml           # PostgreSQL 17 + PostGIS 3.5
 │   ├── .env.ejemplo                 # Plantilla de credenciales → copiar a .env
-│   └── initdb/
-│       └── 10_cargar_hidrodatos.sh  # Ejecuta los scripts 01 y 02 al crear la base
-└── Recursos-Cuaderno-de-trabajo/
+│   └── initdb/10_cargar_hidrodatos.sh   # Ejecuta los scripts 01 y 02 al crear la base
+└── Recursos-Cuaderno-de-trabajo/    # Material del curso que usan las actividades
     ├── 01-Datasets/
     │   ├── F1_ordenes_trabajo/LEEME.txt
     │   ├── F2_activos/activos_catalogo.csv
     │   ├── F3_lecturas_api/lecturas_api.csv
+    │   ├── F3_lecturas_api/api_lecturas_mock.py   # API REST simulada de F3
     │   ├── F4_estaciones/estaciones.gpkg
     │   └── F5_subcuencas/subcuencas.{shp,shx,dbf,prj,cpg}
     └── 02 Base de datos/
-        ├── 01_crear_base_hidrodatos.sql   # Esquemas mant, bronze, silver, gold, etl_control, quarantine
-        ├── 02_cargar_ordenes_trabajo.sql  # Carga 61 918 órdenes en mant.ordenes_trabajo
+        ├── 01_crear_base_hidrodatos.sql         # Esquemas mant, bronze, silver, gold, etl_control, quarantine
+        ├── 02_cargar_ordenes_trabajo.sql        # Carga 61 918 órdenes en mant.ordenes_trabajo
+        ├── 03_simular_cambios_incrementales.sql # 10 órdenes nuevas y 25 cerradas (Laboratorio 1, Paso 8)
+        ├── 04_reiniciar_entorno.sql             # Vacía Bronze, Silver y Gold (no toca la fuente)
         └── datos/ordenes_trabajo.csv
 ```
 
@@ -51,7 +101,7 @@ curso_11/
 
 ---
 
-## Puesta en marcha
+## Puesta en marcha (común a todas las actividades)
 
 ### 1. Base de datos PostgreSQL/PostGIS (fuente F1)
 
@@ -100,13 +150,13 @@ python -m ipykernel install --user --name hidrodatos-curso11 --display-name "Pyt
 
 `ipykernel` es lo que permite que VS Code y Jupyter usen el venv como kernel. Sin él, el venv no aparece o no conecta.
 
-### 3. Variables de conexión del notebook
+### 3. Variables de conexión
 
 ```bash
 cp .env.ejemplo .env
 ```
 
-La contraseña de `PG_URL` debe coincidir con `POSTGRES_PASSWORD` de `docker-hidrodatos/.env`. El notebook lee la conexión así, sin escribir credenciales en el código:
+La contraseña de `PG_URL` debe coincidir con `POSTGRES_PASSWORD` de `docker-hidrodatos/.env`. El código lee la conexión del `.env`, sin escribir credenciales:
 
 ```python
 import os
@@ -117,14 +167,30 @@ load_dotenv()
 engine = create_engine(os.environ["PG_URL"])
 ```
 
-### 4. Ejecutar el notebook
+| Variable | Uso |
+|---|---|
+| `PG_URL` | Conexión a PostgreSQL (todas las actividades) |
+| `API_URL` | API simulada de F3 (Laboratorio 1) · por defecto `http://localhost:8000` |
+| `DATOS_DIR` | Carpeta de datasets, relativa a la raíz del repositorio |
 
-1. En VS Code: **File → Open Folder** sobre la raíz del repositorio. No abra solo el `.ipynb`.
-2. Abra `actividad_1.3_jlmunoz.ipynb`.
-3. En **Select Kernel**, elija `venv` o **"Python (venv curso_11 HidroDatos)"**.
-4. **Run All**.
+---
 
-Las rutas de los datasets son relativas a la raíz del repositorio (`Recursos-Cuaderno-de-trabajo/01-Datasets/...`), donde está el notebook.
+## Ejecutar las actividades
+
+En VS Code: **File → Open Folder** sobre la **raíz del repositorio** (no abra solo el `.ipynb` ni una subcarpeta) y, en **Select Kernel**, elija **"Python (venv curso_11 HidroDatos)"**.
+
+### Actividad 1.3
+
+Abra `actividad_1.3_jlmunoz.ipynb` y use **Run All**. Las rutas de los datasets son relativas a la raíz del repositorio.
+
+### Laboratorio No. 1
+
+1. Encienda la API simulada de F3 en una terminal aparte, desde la raíz del repositorio, y déjela corriendo:
+   ```bash
+   venv/bin/python Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py --puerto 8000
+   ```
+2. Abra `laboratorio_1/laboratorio_1.ipynb` y use **Run All** (tarda unos 2 minutos).
+3. El notebook es **reproducible**: el Paso 0 restaura la fuente F1 y reinicia Bronze, Silver y Gold, así que cada ejecución da los mismos resultados. El Paso 7 levanta y apaga por su cuenta una segunda API en el puerto 8001 (modo `error500`).
 
 ---
 
@@ -151,8 +217,10 @@ Conexión desde pgAdmin o DBeaver: host `localhost`, puerto `5433`, base `hidrod
 | `port is already allocated` | Otro servicio usa el puerto. Cambie `HOST_PORT` en `docker-hidrodatos/.env` y el puerto de `PG_URL` en `.env`. |
 | La tabla `mant.ordenes_trabajo` no existe | Los scripts de inicio solo corren con el volumen vacío. Ejecute `docker compose down -v && docker compose up -d`. |
 | `password authentication failed` | La contraseña de `.env` no coincide con la de `docker-hidrodatos/.env`. Si cambió la del contenedor después de crearlo, recree el volumen (`down -v`). |
-| `KeyError: 'PG_URL'` | Falta el `.env` en la raíz, o el notebook no se ejecuta desde la raíz del repositorio. |
-| `ModuleNotFoundError` en el notebook | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
+| `KeyError: 'PG_URL'` | Falta el `.env` en la raíz del repositorio. |
+| `ModuleNotFoundError` (pandas, geopandas…) | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
+| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook del laboratorio debe ejecutarse con su carpeta `laboratorio_1/` como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
+| `La API no respondió después de 3 intentos` en el Laboratorio 1 | La API simulada de F3 no está encendida en el puerto 8000. Iníciela (ver arriba) y vuelva a ejecutar. |
 | `KeyError: 'id_subcuenca'` | El shapefile limita los nombres de columna a 10 caracteres: la clave se llama `id_subcuen`. |
 
 ---
@@ -163,5 +231,6 @@ Por diseño (ver `.gitignore`), no se versionan:
 
 - Archivos `.env` con credenciales reales.
 - El entorno virtual `venv/`.
-- Presentaciones, el cuaderno de trabajo en PDF, el ZIP de recursos y las plantillas.
-- Material de actividades posteriores: scripts 03 y 04 de la base, catálogo v2, muestra de la Actividad 2.1, API simulada y código base del Laboratorio 1.
+- Presentaciones, el cuaderno de trabajo en PDF, el ZIP de recursos y las plantillas del curso.
+- El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`.
+- Material de actividades posteriores: catálogo v2 y muestra de la Actividad 2.1.
