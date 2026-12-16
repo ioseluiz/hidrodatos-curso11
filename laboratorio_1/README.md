@@ -11,7 +11,16 @@ laboratorio_1/
 ├── README.md               # Este archivo: guía y lista de evidencias
 ├── respuestas_cuaderno.md  # Tablas del cuaderno (págs. 9 a 11) llenas con resultados reales
 ├── laboratorio_1.ipynb     # Ejecución paso a paso con resultados (evidencia)
-├── etl_hidrodatos.py       # Código del pipeline (lo importará el DAG del Laboratorio 3)
+├── hidrodatos/             # Paquete del pipeline (lo importará el DAG del Laboratorio 3)
+│   ├── __init__.py         # Mapa del paquete y ejemplo de uso
+│   ├── config.py           # Rutas, variables del .env y constantes
+│   ├── db.py               # Conexión, consulta() y ejecución de scripts SQL
+│   ├── control.py          # run_id y marca de agua
+│   ├── entorno.py          # Paso 0 y 1: reiniciar el entorno y preparar la base
+│   ├── extraccion.py       # Paso 2: una función por fuente y cliente HTTP con reintentos
+│   ├── bronze.py           # Paso 3: columnas técnicas, hash y carga en Bronze
+│   ├── silver.py           # Paso 4: homologación y Bronze → Silver
+│   └── gold.py             # Paso 5: productos Gold
 ├── sql/
 │   ├── 01_preparar_base.sql        # Paso 1
 │   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
@@ -20,7 +29,7 @@ laboratorio_1/
 └── evidencias/             # Capturas, diagrama de flujo y PDF del notebook
 ```
 
-`etl_hidrodatos.py` se construye sobre el código base del curso (`Recursos-Cuaderno-de-trabajo/04 Código Base/`), completando sus bloques `TODO`. Se separa del notebook porque en el Laboratorio 3 un DAG de Airflow importará estas mismas funciones.
+El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos-Cuaderno-de-trabajo/04 Código Base/etl_hidrodatos.py`), completando sus bloques `TODO`. Se separa del notebook porque en el Laboratorio 3 un DAG de Airflow importará estas mismas funciones.
 
 ## Requisitos
 
@@ -36,12 +45,12 @@ laboratorio_1/
 
 | Paso | Descripción (cuaderno) | Artefactos | Estado |
 |---|---|---|---|
-| 0 | Reiniciar el entorno de práctica (no está en el cuaderno: hace reproducible el notebook) | `reiniciar_entorno()` (script 04 del curso) | ✅ |
-| 1 | Prepare la base: esquemas `bronze`, `silver`, `gold`, `etl_control` y `etl_control.watermark` | `sql/01_preparar_base.sql`, `preparar_base()` | ✅ |
-| 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | `extraer_activos()`, `extraer_ordenes()`, `extraer_lecturas()`, `extraer_geo()` | ✅ |
-| 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | `agregar_columnas_tecnicas()`, `cargar_bronze()`, `hash_registro()` | ✅ |
-| 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
-| 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
+| 0 | Reiniciar el entorno de práctica (no está en el cuaderno: hace reproducible el notebook) | `entorno.reiniciar_entorno()` (script 04 del curso) | ✅ |
+| 1 | Prepare la base: esquemas `bronze`, `silver`, `gold`, `etl_control` y `etl_control.watermark` | `sql/01_preparar_base.sql`, `entorno.preparar_base()` | ✅ |
+| 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | `extraccion.py`: `extraer_activos()`, `extraer_ordenes()`, `extraer_lecturas()`, `extraer_geo()` | ✅ |
+| 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | `bronze.py`: `agregar_columnas_tecnicas()`, `cargar_bronze()`, `hash_registro()` | ✅ |
+| 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `silver.cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
+| 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `gold.construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
 | 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | | ⏳ |
 | 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | | ⏳ |
 | 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | | ⏳ |
@@ -87,7 +96,7 @@ laboratorio_1/
 - No está en el cuaderno, pero es necesario desde el Paso 3. F1 y F3 se cargan en modo *append* y la marca de agua no se mueve hasta el Paso 8, así que sin reinicio cada **Run All** acumularía en Bronze otra copia de las 61 918 órdenes.
 - Usa el script 04 del curso: borra Bronze, vacía Silver, Gold, cuarentena y auditoría, y devuelve las marcas a `1900-01-01`. No toca la fuente `mant.ordenes_trabajo`.
 - Resultado: el notebook siempre parte del mismo estado y produce los mismos números. También es el punto de partida que necesita la prueba de idempotencia del Paso 8.
-- El script contiene `format('%I.%I', …)`, y psycopg2 interpretaba el `%` como marcador de parámetro. `ejecutar_sql()` usa ahora el cursor directo del driver sin parámetros.
+- El script contiene `format('%I.%I', …)`, y psycopg2 interpretaba el `%` como marcador de parámetro. `db.ejecutar_sql()` usa ahora el cursor directo del driver sin parámetros.
 
 ### Paso 3 · Cargar en Bronze
 
@@ -142,3 +151,13 @@ laboratorio_1/
 - **`lluvia_acumulada_mm` = promedio por estación:** sumar sin dividir haría que una subcuenca con 4 estaciones "lloviera" el doble que una con 2.
 - **Gold solo publica días ya transcurridos:** las 12 lecturas de 2027 se quedan en Silver.
 - **Gold hereda los errores de calidad:** 92 de 168 filas de lluvia (54,8 %) están afectadas por lecturas imposibles (999, 512, negativas). Por ejemplo, SC-09 el 2026-10-28 marca 366 mm cuando sin el 999 serían 33 mm. Es la justificación cuantitativa del Laboratorio 2: con cuarentena, Gold se recalcula con el mismo `construir_gold()`.
+
+### Estructura del código: de un módulo a un paquete
+
+Hasta el Paso 5, todo el pipeline estaba en un solo archivo, `etl_hidrodatos.py`, de unas 350 líneas. Antes del Paso 6 se separó en el paquete `hidrodatos/`, con un módulo por responsabilidad.
+
+- **Por qué:** en los pasos 6 a 8 y en los laboratorios 2 y 3 se agregan idempotencia, auditoría de errores, cuarentena y un DAG de Airflow. En un solo archivo, esas piezas quedarían mezcladas con la extracción y las capas.
+- **Criterio de separación:** las capas de la arquitectura medallón (`bronze`, `silver`, `gold`) más las piezas transversales (`config`, `db`, `control`, `entorno`, `extraccion`). Cada tarea del DAG del Laboratorio 3 corresponderá a un módulo.
+- **Dependencias en una sola dirección:** `config` → `db` → `control` → `extraccion`, `bronze`, `silver`, `gold`. Ningún módulo de capa importa a otro, así que cada uno se puede probar por separado.
+- **Lo que no cambió:** las funciones, los scripts SQL y los resultados. Se reejecutó el notebook completo y las 54 celdas de código dieron exactamente los mismos resultados (salvo `run_id` y horas).
+- **Lectura del notebook:** cada llamada indica de qué capa viene; por ejemplo, `silver.cargar_silver(run_id)` en lugar de `etl.cargar_silver(run_id)`.
