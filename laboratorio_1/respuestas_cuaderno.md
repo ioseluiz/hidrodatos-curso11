@@ -7,8 +7,8 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 
 | Sección | Página | Estado |
 |---|---|---|
-| 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ✅ · Silver ✅ · Gold ⏳ Paso 5 |
-| 2. Mapeo de transformaciones por capa | 10 | Bronze ✅ · Silver ✅ · Gold ⏳ Paso 5 |
+| 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ✅ · Silver ✅ · Gold ✅ |
+| 2. Mapeo de transformaciones por capa | 10 | Bronze ✅ · Silver ✅ · Gold ✅ |
 | 3. Prueba de idempotencia | 11 | ⏳ Paso 8 |
 | 4. Simulación de errores | 11 | Esperado 📝 · Observado y ajuste ⏳ Paso 7 |
 | 5. Reflexión y hallazgos | 11 | ⏳ Al final |
@@ -21,13 +21,15 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 
 | FUENTES | BRONZE | SILVER | GOLD |
 |---|---|---|---|
-| **F1** `mant.ordenes_trabajo` (PostgreSQL) · incremental por `updated_at` · 61 918 órdenes en la carga inicial | `bronze.ordenes_trabajo` · append · 61 918 filas · sin transformar + 4 columnas técnicas | `silver.ordenes_trabajo` · UPSERT `id_orden` · estado 10 → 3 · 61 918 | ⏳ Paso 5 |
-| **F2** `activos_catalogo.csv` · carga completa · 1 560 filas | `bronze.activos_catalogo` · replace · 1 560 filas · conserva 45 duplicados exactos | `silver.activos` · TRUNCATE + INSERT · dedup 1 560 → 1 500 · tipo 22 → 8 | ⏳ Paso 5 |
-| **F3** API REST `/lecturas?desde=` · incremental, 6 páginas · 53 962 lecturas | `bronze.lecturas_api` · append · 53 962 filas · todo como TEXT (coma decimal y 2 formatos de ts) · 250 duplicados exactos | `silver.lecturas` · UPSERT `(estacion_id, ts)` · ts ISO 8601 · coma → punto · 53 712 (−250 duplicados) | ⏳ Paso 5 |
-| **F4** `estaciones.gpkg` (EPSG:32617) · carga completa · 40 puntos | `bronze.estaciones` · replace · 40 puntos · SRID original 32617 | `silver.estaciones` · TRUNCATE + INSERT · activa → BOOLEAN · EPSG:32617 | ⏳ Paso 5 |
-| **F5** `subcuencas.shp` (EPSG:4326) · carga completa · 12 polígonos | `bronze.subcuencas` · replace · 12 polígonos · SRID original 4326 · SC-07 inválida se conserva | `silver.subcuencas` · `ST_MakeValid` · 4326 → 32617 · MultiPolygon · `id_subcuenca` · `area_km2` | ⏳ Paso 5 |
+| **F1** `mant.ordenes_trabajo` (PostgreSQL) · incremental por `updated_at` · 61 918 órdenes en la carga inicial | `bronze.ordenes_trabajo` · append · 61 918 filas · sin transformar + 4 columnas técnicas | `silver.ordenes_trabajo` · UPSERT `id_orden` · estado 10 → 3 · 61 918 | → `gold.disponibilidad_activos_diaria` · fecha × activo · abiertas, cerradas, horas fuera de servicio · 34 231 filas = 61 918 órdenes |
+| **F2** `activos_catalogo.csv` · carga completa · 1 560 filas | `bronze.activos_catalogo` · replace · 1 560 filas · conserva 45 duplicados exactos | `silver.activos` · TRUNCATE + INSERT · dedup 1 560 → 1 500 · tipo 22 → 8 | → `gold.disponibilidad_activos_diaria` · aporta `tipo_activo` y la estación del activo (`LEFT JOIN`) |
+| **F3** API REST `/lecturas?desde=` · incremental, 6 páginas · 53 962 lecturas | `bronze.lecturas_api` · append · 53 962 filas · todo como TEXT (coma decimal y 2 formatos de ts) · 250 duplicados exactos | `silver.lecturas` · UPSERT `(estacion_id, ts)` · ts ISO 8601 · coma → punto · 53 712 (−250 duplicados) | → `gold.lluvia_subcuenca_diaria` · fecha × subcuenca · lluvia promedio por estación, nivel máx., n_estaciones · 168 filas |
+| **F4** `estaciones.gpkg` (EPSG:32617) · carga completa · 40 puntos | `bronze.estaciones` · replace · 40 puntos · SRID original 32617 | `silver.estaciones` · TRUNCATE + INSERT · activa → BOOLEAN · EPSG:32617 | → ambos productos · unión espacial `ST_Within` estación–subcuenca (38 estaciones dentro) |
+| **F5** `subcuencas.shp` (EPSG:4326) · carga completa · 12 polígonos | `bronze.subcuencas` · replace · 12 polígonos · SRID original 4326 · SC-07 inválida se conserva | `silver.subcuencas` · `ST_MakeValid` · 4326 → 32617 · MultiPolygon · `id_subcuenca` · `area_km2` | → ambos productos · `id_subcuenca` y geometría MultiPolygon 32617 en `lluvia_subcuenca_diaria` |
 
 **Columnas técnicas en Bronze:** `_fuente` · `_fecha_ingesta` · `_id_ejecucion` · `_hash_registro` (SHA-256 del contenido)
+
+**Estrategia de carga en Gold:** reemplazo de partición por fecha (DELETE + INSERT de los días tocados por la ejecución, en una transacción).
 
 **Control:** `etl_control.watermark` con 2 fuentes incrementales (`ordenes_trabajo`, `lecturas_api`), inicializada en `1900-01-01`.
 
@@ -37,6 +39,7 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 | Esquemas y marca de agua | Evidencias 1.1 a 1.3 |
 | Tablas Bronze, modos y filas | Paso 3 (tabla de cargas) y Evidencia 3.1 |
 | Tablas Silver y transformaciones | 4.2 (carga Bronze → Silver) y Evidencias 4.3 a 4.6 |
+| Productos Gold | Paso 5 (tabla de construcción) y Evidencias 5.1 a 5.4 |
 
 Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
 
@@ -57,9 +60,10 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 | silver.lecturas | Silver | bronze.lecturas_api | `ts` en 2 formatos → TIMESTAMP ISO 8601; coma decimal → punto; conversión segura (regex); dedup de 250 copias | `(estacion_id, ts)` · UPSERT |
 | silver.estaciones | Silver | bronze.estaciones | `activa` 0/1 → BOOLEAN; geometría a EPSG:32617 | `estacion_id` · TRUNCATE + INSERT |
 | silver.subcuencas | Silver | bronze.subcuencas | `ST_MakeValid` (SC-07) + `ST_Transform` 4326 → 32617 + `ST_Multi`; `id_subcuen` → `id_subcuenca`; `area_km2` en metros | `id_subcuenca` · TRUNCATE + INSERT |
-| ⏳ Gold (Paso 5) | | | | |
+| gold.disponibilidad_activos_diaria | Gold | silver.ordenes_trabajo, silver.activos, silver.estaciones, silver.subcuencas | Agregado por fecha de apertura y activo: abiertas, cerradas, horas fuera de servicio (correctivas cerradas con cierre > apertura); `id_subcuenca` por activo → estación → `ST_Within`; `LEFT JOIN` conserva las 93 órdenes huérfanas | `(fecha, id_activo)` · reemplazo de partición por fecha |
+| gold.lluvia_subcuenca_diaria | Gold | silver.lecturas, silver.estaciones, silver.subcuencas | Unión espacial `ST_Within`; lluvia acumulada = total del día / estaciones que reportaron; `MAX(nivel_m)`; `COUNT(DISTINCT estacion_id)`; solo días ya transcurridos | `(fecha, id_subcuenca)` · reemplazo de partición por fecha |
 
-*(La primera fila es el ejemplo del cuaderno. Las filas de Silver y Gold se llenarán con las transformaciones reales de los pasos 4 a 6. El cuaderno tiene 5 líneas: al final se eligen las más representativas. Hallazgo ya conocido por el perfilado: `UPPER(TRIM(estado))` no basta, porque deja `CERRADA`/`CERRADO` y `EN PROCESO`/`EN_PROCESO` separados.)*
+*(La primera fila es el ejemplo del cuaderno. El cuaderno tiene 5 líneas. Sugerencia para copiar: una de Bronze (`bronze.lecturas_api`), tres de Silver (`silver.ordenes_trabajo`, `silver.activos`, `silver.subcuencas`) y una de Gold (`gold.lluvia_subcuenca_diaria`). Hallazgo ya conocido por el perfilado: `UPPER(TRIM(estado))` no basta, porque deja `CERRADA`/`CERRADO` y `EN PROCESO`/`EN_PROCESO` separados.)*
 
 ---
 
@@ -99,6 +103,8 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 - **Paso 2 · Marca de agua de F3 con fechas futuras.** Usar el `ts` máximo llevaría la marca a `2027-01-29` y la carga incremental dejaría de traer datos reales. Se resolvió proponiendo el **máximo `ts` válido y no futuro** (`2026-10-31 23:45`). Efecto secundario: las 12 lecturas futuras vuelven a llegar en cada ejecución, y lo controlan el UPSERT y la cuarentena.
 - **Paso 2 · Nulos convertidos en texto.** El código base hacía `.astype(str)`, que convierte los nulos en `"None"`. Se corrigió para que Bronze reciba nulos reales.
+- **Paso 5 · Que Gold no pierda datos en silencio.** El `JOIN` del código base descartaba las 93 órdenes de activos inexistentes (Gold habría contado 61 825 de 61 918 órdenes). Se cambió por `LEFT JOIN` y se agregó una conciliación Silver ↔ Gold.
+- **Paso 5 · Idempotencia de Gold con reemplazo de partición.** Gold se recalcula por días: se borran e insertan solo los días que tocó la ejecución, en una transacción. Ejecutarlo dos veces deja el mismo total.
 - **Paso 4 · El UPSERT falla con claves repetidas en el mismo lote.** `INSERT … ON CONFLICT DO UPDATE` aborta si la misma clave viene dos veces (*cannot affect row a second time*), y F3 trae 250 duplicados. Se resolvió con `DISTINCT ON` antes del UPSERT. También se agregó la condición `s.updated_at <= EXCLUDED.updated_at`, para que un reproceso de un lote viejo no sobrescriba datos más recientes.
 - **Paso 4 · Deduplicar sin campo de fecha.** F2 no tiene `updated_at` para decidir qué versión de un activo gana. Se definió una regla determinista (nombre bien escrito primero, el hash desempata) para que dos ejecuciones elijan siempre la misma versión. Una regla no determinista rompería la idempotencia.
 - **Paso 3 · Append en Bronze sin romper la idempotencia.** F1 y F3 acumulan lotes en Bronze, y cada ejecución repetida agregaría filas. Se resolvió con `_id_ejecucion`: Silver procesa solo el lote de la ejecución actual y la idempotencia se garantiza ahí con UPSERT. Para el notebook se agregó un Paso 0 que reinicia el entorno, de modo que cada ejecución completa parte del mismo estado.

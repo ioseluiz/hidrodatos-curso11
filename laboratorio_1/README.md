@@ -15,7 +15,8 @@ laboratorio_1/
 ├── sql/
 │   ├── 01_preparar_base.sql        # Paso 1
 │   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
-│   └── 04a…04e_silver_*.sql        # Paso 4: un script por tabla Silver
+│   ├── 04a…04e_silver_*.sql        # Paso 4: un script por tabla Silver
+│   └── 05a, 05b_gold_*.sql         # Paso 5: productos Gold
 └── evidencias/             # Capturas, diagrama de flujo y PDF del notebook
 ```
 
@@ -40,7 +41,7 @@ laboratorio_1/
 | 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | `extraer_activos()`, `extraer_ordenes()`, `extraer_lecturas()`, `extraer_geo()` | ✅ |
 | 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | `agregar_columnas_tecnicas()`, `cargar_bronze()`, `hash_registro()` | ✅ |
 | 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
-| 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | | ⏳ |
+| 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
 | 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | | ⏳ |
 | 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | | ⏳ |
 | 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | | ⏳ |
@@ -125,3 +126,19 @@ laboratorio_1/
 - **Una sola transacción para todo Silver:** si algo falla, no quedan tablas a medio actualizar. Es la base del caso "se cae la conexión durante la carga a Silver" (Paso 7).
 - **Efecto colateral positivo:** al pasar `id_activo` a mayúsculas, las 27 órdenes de `act-0042` encontraron su activo y las huérfanas bajaron de 120 a 93.
 - **Alcance:** el Paso 4 estandariza la estructura. Las reglas de validez de negocio (150 lluvias negativas, 12 picos, 12 fechas futuras, EST-099, 1 238 cerradas sin fecha, 52 cierres antes de la apertura, 40 costos negativos, 93 órdenes huérfanas, 2 estaciones fuera de la cuenca) son el Laboratorio 2. Quedan medidas en la evidencia 4.7.
+
+### Paso 5 · Construir Gold
+
+| Producto | Grano | Filas | Conciliación |
+|---|---|---|---|
+| `gold.disponibilidad_activos_diaria` | fecha × activo | 34 231 (31 días) | Suma 61 918 órdenes = Silver |
+| `gold.lluvia_subcuenca_diaria` | fecha × subcuenca | 168 (12 subcuencas × 14 días) | 38 estaciones con subcuenca, 3 o 4 por subcuenca |
+
+- **Reemplazo de partición por fecha:** se recalculan solo los días que tocó la ejecución actual (órdenes y lecturas de Silver con su `_id_ejecucion`), borrándolos e insertándolos en una transacción. Acepta también un rango `desde`/`hasta` para reprocesos. Si una orden cambia de estado, se recalcula su día completo.
+- **`id_subcuenca` (TODO del código base):** por la cadena activo → `ubicacion_id` (estación) → subcuenca, con `ST_Within`.
+- **`LEFT JOIN` con activos:** con el `JOIN` del código base, Gold contaría 61 825 órdenes en lugar de 61 918. Se perderían en silencio las 93 de activos inexistentes. Ahora quedan con `tipo_activo` nulo y se pueden explicar.
+- **1 780 filas sin subcuenca, explicadas:** 1 728 son de activos ubicados en EST-038 y EST-040 (fuera de la cuenca) y 52 de activos inexistentes.
+- **Horas fuera de servicio:** solo órdenes correctivas cerradas con cierre posterior a la apertura (las 52 con cierre antes de la apertura no suman horas negativas). Preventivo e inspección son planificados.
+- **`lluvia_acumulada_mm` = promedio por estación:** sumar sin dividir haría que una subcuenca con 4 estaciones "lloviera" el doble que una con 2.
+- **Gold solo publica días ya transcurridos:** las 12 lecturas de 2027 se quedan en Silver.
+- **Gold hereda los errores de calidad:** 92 de 168 filas de lluvia (54,8 %) están afectadas por lecturas imposibles (999, 512, negativas). Por ejemplo, SC-09 el 2026-10-28 marca 366 mm cuando sin el 999 serían 33 mm. Es la justificación cuantitativa del Laboratorio 2: con cuarentena, Gold se recalcula con el mismo `construir_gold()`.

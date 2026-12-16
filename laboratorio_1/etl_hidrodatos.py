@@ -12,7 +12,7 @@ Cada bloque indica el paso del laboratorio al que pertenece.
     Paso 3 · Cargar en Bronze ........................ agregar_columnas_tecnicas(), cargar_bronze()
     Paso 4 · Transformar a Silver .................... preparar_homologacion(), cargar_silver()
                                                        (SQL en sql/02_homologacion.sql y sql/04*_silver_*.sql)
-    Paso 5 · Construir Gold .......................... (pendiente)
+    Paso 5 · Construir Gold .......................... construir_gold() (sql/05a y 05b)
     Paso 6 · Idempotencia ............................ (pendiente)
     Paso 7 · Manejo de errores ....................... (pendiente)
     Paso 8 · Marca de agua y doble ejecución ......... (pendiente)
@@ -311,4 +311,37 @@ def cargar_silver(run_id):
                                "filas_bronze_leidas": leidas, "insertadas": r["insertadas"],
                                "actualizadas": r["actualizadas"], "descartadas": r["descartadas"],
                                "total_en_silver": total})
+    return pd.DataFrame(resultados)
+
+
+# ---------------------------------------------------------------------------
+# Paso 5 · Construir Gold
+#   Reemplazo de PARTICIÓN POR FECHA: se recalculan solo los días que tocó esta
+#   ejecución (o un rango explícito). DELETE + INSERT en una transacción.
+# ---------------------------------------------------------------------------
+PASOS_GOLD = [
+    ("gold.disponibilidad_activos_diaria", "05a_gold_disponibilidad.sql", "_fechas_disponibilidad"),
+    ("gold.lluvia_subcuenca_diaria",       "05b_gold_lluvia.sql",         "_fechas_lluvia"),
+]
+
+
+def construir_gold(run_id, desde=None, hasta=None):
+    """Paso 5: construye los dos productos Gold.
+    Sin desde/hasta: recalcula las fechas tocadas por este run_id.
+    Con desde/hasta: recalcula ese rango completo (útil para reprocesos).
+    Devuelve por producto: fechas recalculadas, filas borradas, insertadas y total."""
+    params = {"run_id": run_id, "desde": desde, "hasta": hasta}
+    resultados = []
+    with engine.begin() as cx:
+        for tabla, script, tabla_fechas in PASOS_GOLD:
+            sentencias = [s.strip() for s in (SQL_DIR / script).read_text(encoding="utf-8").split(";") if s.strip()]
+            crear_fechas, borrar, insertar = sentencias[0], sentencias[1], sentencias[2]
+            cx.execute(text(crear_fechas), params)
+            fechas = cx.execute(text(f"SELECT COUNT(*), MIN(fecha), MAX(fecha) FROM {tabla_fechas}")).one()
+            borradas = cx.execute(text(borrar), params).rowcount
+            insertadas = cx.execute(text(insertar), params).rowcount
+            total = cx.execute(text(f"SELECT COUNT(*) FROM {tabla}")).scalar()
+            resultados.append({"producto": tabla, "fechas_recalculadas": fechas[0], "desde": fechas[1],
+                               "hasta": fechas[2], "filas_borradas": borradas, "filas_insertadas": insertadas,
+                               "total_en_gold": total})
     return pd.DataFrame(resultados)
