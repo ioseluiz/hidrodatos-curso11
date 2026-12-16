@@ -10,7 +10,7 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 | 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ✅ · Silver ✅ · Gold ✅ |
 | 2. Mapeo de transformaciones por capa | 10 | Bronze ✅ · Silver ✅ · Gold ✅ |
 | 3. Prueba de idempotencia | 11 | ⏳ Paso 8 |
-| 4. Simulación de errores | 11 | Esperado 📝 · Observado y ajuste ⏳ Paso 7 |
+| 4. Simulación de errores | 11 | ✅ |
 | 5. Reflexión y hallazgos | 11 | ⏳ Al final |
 
 ---
@@ -88,10 +88,10 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 | Falla provocada | Comportamiento esperado | Comportamiento observado | Ajuste realizado |
 |---|---|---|---|
-| La API (F3) responde con error 500 | Reintenta 3 veces con espera; si persiste, registra el error y continúa con F1, F2, F4 y F5. *(Texto del cuaderno.)* | ⏳ Paso 7 | ⏳ Paso 7 |
-| El archivo `activos_catalogo.csv` no existe | 📝 F2 falla de inmediato, sin reintentos (un archivo ausente no aparece solo). Se registra el error en `etl_control.auditoria_ejecucion`, el pipeline continúa con F1, F3, F4 y F5, y Silver conserva el catálogo de la última carga exitosa. | ⏳ Paso 7 | ⏳ Paso 7 |
-| Un registro trae una fecha con formato inválido | 📝 El registro se carga tal cual en Bronze (texto). En Silver, la fecha que no encaja en ningún formato conocido queda sin convertir y el registro se aparta, sin detener el lote. Las fechas `dd/mm/aaaa` conocidas sí se convierten. | ⏳ Paso 7 | ⏳ Paso 7 |
-| Se cae la conexión durante la carga a Silver | 📝 La transacción de Silver se revierte completa (no quedan cargas a medias) y **la marca de agua no se mueve**. Al reintentar, se vuelve a leer el mismo lote y el UPSERT evita duplicados. | ⏳ Paso 7 | ⏳ Paso 7 |
+| La API (F3) responde con error 500 | Reintenta 3 veces con espera; si persiste, registra el error y continúa con F1, F2, F4 y F5. *(Texto del cuaderno.)* | 3 intentos en unos 15 s (esperas de 5 y 10 s); `extraer_F3_lecturas` queda `failed` en `etl_control.auditoria_ejecucion` con el mensaje *"La API no respondió después de 3 intentos (HTTP 500)"*. F1, F2, F4 y F5 llegan a Silver y Gold (61 918 órdenes, 34 231 filas de disponibilidad). La marca de F3 se queda en `1900-01-01` y la de F1 avanza. | Orquestador `pipeline.ejecutar_pipeline()` con `try/except` por fuente; auditoría en transacción propia (sobrevive al fallo); la marca se mueve solo si extracción, Silver y Gold terminan bien. |
+| El archivo `activos_catalogo.csv` no existe | F2 falla de inmediato, sin reintentos (un archivo ausente no aparece solo). Se registra el error, el pipeline continúa con F1, F3, F4 y F5, y Silver conserva el catálogo de la última carga exitosa. | `FileNotFoundError` en 0,0 s, sin reintentos; `extraer_F2_activos` queda `failed` y las demás tareas terminan bien. `silver.activos` conserva sus 1 500 activos con **huella MD5 idéntica**: el `replace` de Bronze no se ejecutó. | El mensaje de error mostraba la ruta personal del equipo (el repositorio es público): ahora es relativa al repositorio. Silver omite una tabla si su fuente nunca llegó a Bronze, en lugar de abortar las demás. |
+| Un registro trae una fecha con formato inválido | El registro se carga tal cual en Bronze (texto). En Silver, la fecha que no encaja en ningún formato conocido queda sin convertir y el registro se aparta, sin detener el lote. | **Antes del ajuste:** `2026-10-32T08:00:00` y `31/02/2026 10:00` **pasan la regex** de formato, pero el `::timestamp` las rechaza (*date/time field value out of range*) y **toda la transacción de Silver se revertía**: 0 órdenes y 0 lecturas. **Después:** las 3 filas llegan a Bronze como texto y Silver las descarta (`filas_rechazadas = 3`); se cargan 61 918 órdenes y 53 712 lecturas. | Formato con regex y **valor** con `pg_input_is_valid(…, 'timestamp')` antes de convertir. Mismo ajuste en `fecha_instalacion` de activos (`'date'`). |
+| Se cae la conexión durante la carga a Silver | La transacción de Silver se revierte completa (no quedan cargas a medias) y **la marca de agua no se mueve**. Al reintentar, se vuelve a leer el mismo lote y el UPSERT evita duplicados. | Corte real con `pg_terminate_backend()` mientras Silver escribía `silver.lecturas`: `OperationalError: server closed the connection unexpectedly`. Silver queda **vacío**: activos y órdenes ya escritos en la misma transacción también se revierten. Gold `skipped`, marcas en `1900-01-01`, Bronze intacto. El reintento con el mismo `run_id` termina bien, con **1 solo lote** en Bronze (61 918). | `pool_pre_ping=True` en el motor, para no reutilizar conexiones muertas. Bronze reemplaza el lote del mismo `run_id` (Paso 6) y un lote vacío nunca borra uno existente. |
 
 ---
 
@@ -101,6 +101,9 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 ⏳ Se redacta al final. Desafíos que ya aparecieron:
 
+- **Paso 7 · Una sola fecha imposible detenía todo Silver.** `2026-10-32` pasaba la validación de formato y el `::timestamp` abortaba la transacción completa. Validar el formato no basta: hay que validar el valor (`pg_input_is_valid`). Probar con fallas provocadas encontró un error que los datos reales no tenían.
+- **Paso 7 · Casos borde de la carga incremental.** El lote vacío (F1 sin órdenes nuevas) hacía fallar el hash. Un reintento vacío borraba la historia de Bronze. Ambos aparecieron solo al ejecutar el pipeline varias veces seguidas.
+- **Paso 7 · La marca de agua como punto de no retorno.** Se mueve solo si extracción, Silver y Gold terminan bien. Con la conexión cortada, la marca quedó en `1900-01-01` y el reintento recuperó todo sin pérdidas ni duplicados.
 - **Paso 6 · Demostrar la idempotencia, no solo afirmarla.** Contar filas no basta: dos tablas con el mismo número de filas pueden tener valores distintos. Se calculó una **huella MD5** del contenido de cada tabla Silver y Gold. Después de reejecutar con el mismo lote, de reprocesar un día de Gold y de una ejecución nueva que repitió las 61 918 órdenes, las 7 huellas quedaron idénticas.
 - **Paso 6 · Reintentos de Airflow en Bronze.** Con *append*, reintentar F1 o F3 con el mismo `run_id` duplicaba el lote (123 836 órdenes). Ahora se borra el lote de ese `run_id` antes de insertarlo, en la misma transacción. Un `run_id` nuevo sí acumula, porque Bronze es historia.
 - **Paso 6 · UPSERT que reescribía filas idénticas.** Reejecutar contaba 61 918 órdenes "actualizadas" sin cambios reales. Con `IS DISTINCT FROM` solo se actualiza lo que cambió: reejecutar da **0 insertadas y 0 actualizadas**, y `_id_ejecucion` conserva la corrida que realmente modificó la fila.

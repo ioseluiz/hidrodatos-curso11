@@ -5,9 +5,13 @@ Las transformaciones se escriben en SQL (sql/04a…04e_silver_*.sql) y se ejecut
 DENTRO de PostgreSQL (enfoque ELT). Todo Silver se escribe en UNA transacción:
 o se actualizan todas las tablas o ninguna (si se cae la conexión a mitad, no
 quedan cargas parciales).
+
+Si una fuente nunca llegó a Bronze (falló en su primera extracción), su tabla
+Silver se OMITE en lugar de abortar las demás (Paso 7). Si la tabla de Bronze
+existe, una fuente completa que falló hoy conserva su última versión buena.
 """
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from .db import engine, ejecutar_sql, leer_sql
 
@@ -35,6 +39,11 @@ def cargar_silver(run_id):
     resultados = []
     with engine.begin() as cx:                                    # una sola transacción para todo Silver
         for tabla, script, origen, estrategia in PASOS_SILVER:
+            if not inspect(cx).has_table(origen.split(".")[1], schema="bronze"):
+                resultados.append({"tabla": tabla, "origen": origen, "estrategia": "omitida: no existe en Bronze",
+                                   "filas_bronze_leidas": 0, "insertadas": 0, "actualizadas": 0, "descartadas": 0,
+                                   "total_en_silver": cx.execute(text(f"SELECT COUNT(*) FROM {tabla}")).scalar()})
+                continue
             incremental = estrategia == "UPSERT"
             filtro = " WHERE _id_ejecucion = :run_id" if incremental else ""
             leidas = cx.execute(text(f"SELECT COUNT(*) FROM {origen}{filtro}"), {"run_id": run_id}).scalar()

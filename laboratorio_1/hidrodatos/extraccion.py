@@ -8,7 +8,11 @@ y 8. Así cada responsabilidad se puede probar por separado.
     F1 extraer_ordenes()   incremental por updated_at
     F2 extraer_activos()   completa
     F3 extraer_lecturas()  incremental con ?desde= (paginación y reintentos)
-    F4/F5 extraer_geo()    completa, en el CRS original
+    F4 extraer_estaciones() / F5 extraer_subcuencas()   completa, en el CRS original
+    (extraer_geo() devuelve ambas)
+
+Los parámetros opcionales (archivo, api_url, espera) permiten provocar fallas en
+las pruebas del Paso 7 sin tocar los datos reales.
 """
 import time
 from datetime import datetime
@@ -24,11 +28,11 @@ from .db import engine
 FORMATOS_TS = ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M")   # los 2 formatos vistos en F3 + variante
 
 
-def extraer_activos():
+def extraer_activos(archivo=None):
     """F2 · CARGA COMPLETA. Catálogo CSV semanal de ~1 500 filas sin campo de control:
     se lee entero en cada ejecución. dtype=str conserva el texto original (ceros a la
     izquierda, fechas, variantes de 'tipo') para que Bronze guarde exactamente lo recibido."""
-    archivo = config.DATOS_DIR / "F2_activos" / "activos_catalogo.csv"
+    archivo = archivo or config.DATOS_DIR / "F2_activos" / "activos_catalogo.csv"
     return pd.read_csv(archivo, dtype=str, keep_default_na=False, na_values=[""])
 
 
@@ -82,7 +86,7 @@ def marca_propuesta_lecturas(df, marca_actual, ahora=None):
     return max(validos.max(), marca_actual) if len(validos) else marca_actual
 
 
-def extraer_lecturas(desde=None, limite=10000):
+def extraer_lecturas(desde=None, limite=10000, api_url=None, espera=5):
     """F3 · INCREMENTAL CON ?desde=. Recorre todas las páginas de la API.
     Todo se guarda como TEXTO (None se conserva como nulo): Bronze debe recibir "0,8"
     tal cual; convertir aquí lo volvería nulo y se perdería la evidencia.
@@ -90,8 +94,9 @@ def extraer_lecturas(desde=None, limite=10000):
     wm = desde if desde is not None else leer_watermark("lecturas_api")
     registros, pagina = [], 1
     while True:
-        resp = _get_con_reintentos(f"{config.API_URL}/lecturas",
-                                   {"desde": wm.strftime("%Y-%m-%dT%H:%M:%S"), "pagina": pagina, "limite": limite})
+        resp = _get_con_reintentos(f"{api_url or config.API_URL}/lecturas",
+                                   {"desde": wm.strftime("%Y-%m-%dT%H:%M:%S"), "pagina": pagina, "limite": limite},
+                                   espera=espera)
         registros.extend(resp["datos"])
         if pagina >= resp["total_paginas"]:
             break
@@ -101,10 +106,19 @@ def extraer_lecturas(desde=None, limite=10000):
     return df, wm, marca_propuesta_lecturas(df, wm), pagina
 
 
-def extraer_geo():
-    """F4 y F5 · CARGA COMPLETA con GeoPandas. Se leen en su CRS ORIGINAL (F4 en 32617,
-    F5 en 4326): reproyectar es una transformación y corresponde a Silver (Paso 4)."""
+def extraer_estaciones(archivo=None):
+    """F4 · CARGA COMPLETA con GeoPandas, en su CRS ORIGINAL (EPSG:32617)."""
     import geopandas as gpd
-    estaciones = gpd.read_file(config.DATOS_DIR / "F4_estaciones" / "estaciones.gpkg")
-    subcuencas = gpd.read_file(config.DATOS_DIR / "F5_subcuencas" / "subcuencas.shp")
-    return estaciones, subcuencas
+    return gpd.read_file(archivo or config.DATOS_DIR / "F4_estaciones" / "estaciones.gpkg")
+
+
+def extraer_subcuencas(archivo=None):
+    """F5 · CARGA COMPLETA con GeoPandas, en su CRS ORIGINAL (EPSG:4326).
+    Reproyectar es una transformación y corresponde a Silver (Paso 4)."""
+    import geopandas as gpd
+    return gpd.read_file(archivo or config.DATOS_DIR / "F5_subcuencas" / "subcuencas.shp")
+
+
+def extraer_geo():
+    """F4 y F5 juntas (usada en el Paso 2 del notebook)."""
+    return extraer_estaciones(), extraer_subcuencas()

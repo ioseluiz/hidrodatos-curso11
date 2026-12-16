@@ -4,21 +4,26 @@
 -- · Coma decimal → punto ('0,8' → 0.8); conversión SEGURA: lo que no es número queda NULL, no aborta el lote
 -- · Las filas cuyo ts no encaja en ningún formato se DESCARTAN de Silver (siguen en Bronze;
 --   en el Laboratorio 2 irán a cuarentena)
+-- · Paso 7: el formato se reconoce con regex, pero el VALOR se valida con pg_input_is_valid()
+--   antes de convertir. '2026-10-32 08:00' encaja en el formato y un ::timestamp directo
+--   abortaba la transacción de TODO Silver; ahora esa fila queda NULL y se descarta sola.
 -- · Deduplicación por (estacion_id, ts): elimina las 250 copias exactas
 -- · Las reglas de RANGO (negativos, 999, fechas futuras, estación inexistente) son del Laboratorio 2
 WITH tipificado AS (
     SELECT UPPER(TRIM(estacion_id)) AS estacion_id,
-           CASE WHEN TRIM(ts) ~ '^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(:\d{2})?$'
-                THEN REPLACE(TRIM(ts), 'T', ' ')::timestamp
-                WHEN TRIM(ts) ~ '^\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}$'
-                THEN regexp_replace(TRIM(ts), '^(\d{1,2})/(\d{1,2})/(\d{4}) ', '\3-\2-\1 ')::timestamp
-           END AS ts,
+           CASE WHEN pg_input_is_valid(ts_iso, 'timestamp') THEN ts_iso::timestamp END AS ts,   -- 2) el VALOR se valida
            CASE WHEN REPLACE(TRIM(lluvia_mm), ',', '.') ~ '^-?\d+(\.\d+)?$' THEN REPLACE(TRIM(lluvia_mm), ',', '.')::numeric END AS lluvia_mm,
            CASE WHEN REPLACE(TRIM(nivel_m),   ',', '.') ~ '^-?\d+(\.\d+)?$' THEN REPLACE(TRIM(nivel_m),   ',', '.')::numeric END AS nivel_m,
            CASE WHEN REPLACE(TRIM(temp_c),    ',', '.') ~ '^-?\d+(\.\d+)?$' THEN REPLACE(TRIM(temp_c),    ',', '.')::numeric END AS temp_c,
            _hash_registro
-    FROM   bronze.lecturas_api
-    WHERE  _id_ejecucion = :run_id
+    FROM  (SELECT b.*,
+                  CASE WHEN TRIM(b.ts) ~ '^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(:\d{2})?$'
+                       THEN REPLACE(TRIM(b.ts), 'T', ' ')
+                       WHEN TRIM(b.ts) ~ '^\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}$'
+                       THEN regexp_replace(TRIM(b.ts), '^(\d{1,2})/(\d{1,2})/(\d{4}) ', '\3-\2-\1 ')
+                  END AS ts_iso                          -- 1) el FORMATO se reconoce con regex
+           FROM   bronze.lecturas_api b
+           WHERE  b._id_ejecucion = :run_id) b
 ), lote AS (
     SELECT DISTINCT ON (estacion_id, ts) *
     FROM   tipificado

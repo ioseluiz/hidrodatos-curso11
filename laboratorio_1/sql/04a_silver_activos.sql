@@ -8,7 +8,8 @@ WITH normalizado AS (
            TRIM(b.nombre)                                 AS nombre,
            COALESCE(h.valor_canonico, TRIM(b.tipo))       AS tipo_activo,
            UPPER(TRIM(b.ubicacion_id))                    AS ubicacion_id,
-           CASE WHEN TRIM(b.fecha_instalacion) ~ '^\d{4}-\d{2}-\d{2}$'
+           CASE WHEN TRIM(b.fecha_instalacion) ~ '^\d{4}-\d{2}-\d{2}$'          -- formato con regex,
+                 AND pg_input_is_valid(TRIM(b.fecha_instalacion), 'date')          -- valor con PostgreSQL (Paso 7)
                 THEN TRIM(b.fecha_instalacion)::date END  AS fecha_instalacion,
            INITCAP(TRIM(b.criticidad))                    AS criticidad,
            b._hash_registro

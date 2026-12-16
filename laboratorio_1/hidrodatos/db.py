@@ -8,7 +8,10 @@ from sqlalchemy import create_engine, text
 
 from . import config
 
-engine = create_engine(config.PG_URL, future=True)
+# pool_pre_ping (Paso 7): antes de entregar una conexión del pool se verifica que siga viva.
+# Si la base se reinició o cortó la sesión, se descarta y se abre otra, en lugar de fallar
+# en la siguiente tarea con una conexión muerta.
+engine = create_engine(config.PG_URL, future=True, pool_pre_ping=True)
 
 
 def resumen_configuracion():

@@ -15,13 +15,14 @@ laboratorio_1/
 │   ├── __init__.py         # Mapa del paquete y ejemplo de uso
 │   ├── config.py           # Rutas, variables del .env y constantes
 │   ├── db.py               # Conexión, consulta() y ejecución de scripts SQL
-│   ├── control.py          # run_id y marca de agua
+│   ├── control.py          # run_id, marca de agua y auditoría de tareas
 │   ├── entorno.py          # Paso 0 y 1: reiniciar el entorno y preparar la base
 │   ├── extraccion.py       # Paso 2: una función por fuente y cliente HTTP con reintentos
 │   ├── bronze.py           # Paso 3: columnas técnicas, hash y carga en Bronze
 │   ├── silver.py           # Paso 4: homologación y Bronze → Silver
 │   ├── gold.py             # Paso 5: productos Gold
-│   └── verificacion.py     # Paso 6 y 8: huellas MD5 y duplicados por clave
+│   ├── verificacion.py     # Paso 6 y 8: huellas MD5 y duplicados por clave
+│   └── pipeline.py         # Paso 7: orquestación con manejo de errores por fuente
 ├── sql/
 │   ├── 01_preparar_base.sql        # Paso 1
 │   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
@@ -53,7 +54,7 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 | 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `silver.cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
 | 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `gold.construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
 | 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | `verificacion.py`; mejoras en `bronze.py`, `sql/04b` y `sql/04c` | ✅ |
-| 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | | ⏳ |
+| 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | `pipeline.py`, auditoría en `control.py`, `pg_input_is_valid` en `sql/04a` y `04c` | ✅ |
 | 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | | ⏳ |
 
 ## Evidencias que pide el cuaderno
@@ -179,3 +180,30 @@ Hasta el Paso 5, todo el pipeline estaba en un solo archivo, `etl_hidrodatos.py`
 - **Clave primaria leída del catálogo** (`verificacion.duplicados_por_clave()`): 0 duplicados en las 7 tablas. Un `INSERT` sin `ON CONFLICT` es rechazado con `UniqueViolation`: la base es la última barrera.
 - **Limitación conocida:** Gold recalcula los días según el `_id_ejecucion` de las filas de Silver que cambiaron. Si solo cambia una tabla de referencia (por ejemplo, el tipo de un activo en F2), hay que reprocesar con `construir_gold(run_id, desde, hasta)`.
 - **Idempotencia no es incrementalidad:** una ejecución nueva sin mover la marca deja Silver y Gold idénticos, pero acumula un segundo lote en Bronze (123 836 órdenes). Esto lo resuelve el Paso 8.
+
+### Paso 7 · Manejar errores
+
+**Orquestador `pipeline.ejecutar_pipeline()`:**
+- Extrae y carga cada fuente en su propio `try/except`. Si una falla, se registra el error y se continúa con las demás.
+- Silver se ejecuta en una transacción. Si falla, se revierte completa y Gold se omite.
+- La marca de agua se mueve solo si extracción, Silver y Gold terminan bien.
+- Cada tarea deja una fila en `etl_control.auditoria_ejecucion` (`success`, `failed` o `skipped`). La auditoría se escribe en su propia transacción: el registro del error sobrevive al rollback de la tarea. Cada tarea será una tarea del DAG en el Laboratorio 3.
+
+**Fallas provocadas sin tocar los datos reales:** el parámetro `extractores` reemplaza la extracción de una fuente.
+- La API con error 500 es una segunda instancia de la API simulada del curso (`--modo error500`, puerto 8001), que el notebook levanta y apaga.
+- El CSV inexistente es otra ruta.
+- Las fechas inválidas se agregan a la extracción real.
+- La caída de conexión es real: `pg_terminate_backend()`. Un `LOCK` sobre `silver.lecturas` asegura que el corte ocurra después de escribir activos y órdenes. La sesión se detecta con `pg_locks`, porque `pg_stat_activity` recorta las consultas a 1 024 caracteres.
+
+**Ajustes realizados gracias a las pruebas:**
+
+| Problema encontrado | Ajuste |
+|---|---|
+| Una fecha como `2026-10-32` pasaba la regex y el `::timestamp` abortaba **todo Silver** (0 filas) | `pg_input_is_valid()` antes de convertir (lecturas y activos) |
+| Un lote incremental vacío hacía fallar `hash_registro()` | Devuelve una serie vacía |
+| Un reintento sin filas borraba el lote de Bronze sin reponerlo | Un lote vacío nunca borra uno existente |
+| Duraciones de +5 h en la auditoría: hora local contra `now()` en UTC (también en el código base) | Inicio y fin del mismo reloj |
+| El error de archivo inexistente mostraba la ruta personal (repositorio público) | Rutas relativas al repositorio |
+| Conexiones muertas en el pool después de un corte | `pool_pre_ping=True` |
+| Una fuente que nunca llegó a Bronze abortaba todo Silver | Su tabla Silver se omite y se informa |
+| Evidencia 4.7 con filas en distinto orden en cada ejecución (`UNION ALL` sin `ORDER BY`) | `ORDER BY` explícito |
