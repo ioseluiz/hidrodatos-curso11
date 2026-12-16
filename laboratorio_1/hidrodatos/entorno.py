@@ -1,8 +1,13 @@
 """
-entorno · Paso 0 (reiniciar el entorno de práctica) y Paso 1 (preparar la base).
+entorno · Paso 0 (reiniciar el entorno de práctica), Paso 1 (preparar la base) y
+utilidades del Paso 8 para simular y deshacer cambios en la fuente F1.
 """
+from sqlalchemy import text
+
 from . import config
-from .db import ejecutar_sql
+from .db import engine, ejecutar_sql
+
+COLUMNAS_F1 = "id_orden, id_activo, fecha_apertura, fecha_cierre, estado, tipo_mantenimiento, costo, descripcion, updated_at"
 
 
 def reiniciar_entorno():
@@ -15,3 +20,37 @@ def reiniciar_entorno():
 def preparar_base():
     """Paso 1: crea los esquemas y etl_control.watermark (idempotente)."""
     ejecutar_sql("01_preparar_base.sql")
+
+
+def simular_cambios_incrementales():
+    """Paso 8: ejecuta el script 03 del curso sobre la FUENTE mant.ordenes_trabajo:
+    inserta 10 órdenes nuevas y cierra 25 abiertas, todas con updated_at = now().
+    Devuelve cuántas filas de la fuente quedaron con cambios recientes."""
+    ejecutar_sql(config.SCRIPTS_CURSO / "03_simular_cambios_incrementales.sql")
+    with engine.connect() as cx:
+        return cx.execute(text("SELECT COUNT(*) FROM mant.ordenes_trabajo "
+                               "WHERE updated_at > now() - INTERVAL '5 minutes'")).scalar()
+
+
+def restaurar_fuente_f1():
+    """Deja mant.ordenes_trabajo exactamente como la entrega el curso (script 02).
+    El script 03 modifica la fuente y el 04 no la restaura: sin esto, cada Run All del
+    notebook sumaría 10 órdenes más y los resultados dejarían de ser reproducibles.
+    El script 02 usa \\copy, que es un comando de psql; aquí se hace lo mismo con
+    COPY ... FROM STDIN, en una transacción. Devuelve el número de órdenes de la fuente."""
+    csv = config.SCRIPTS_CURSO / "datos" / "ordenes_trabajo.csv"
+    crudo = engine.raw_connection()
+    try:
+        with crudo.cursor() as cur, open(csv, encoding="utf-8") as f:
+            cur.execute("TRUNCATE mant.ordenes_trabajo")
+            cur.copy_expert(f"COPY mant.ordenes_trabajo ({COLUMNAS_F1}) FROM STDIN "
+                            "WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')", f)
+            cur.execute("SELECT COUNT(*) FROM mant.ordenes_trabajo")
+            total = cur.fetchone()[0]
+        crudo.commit()
+    except Exception:
+        crudo.rollback()
+        raise
+    finally:
+        crudo.close()
+    return total

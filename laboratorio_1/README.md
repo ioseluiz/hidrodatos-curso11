@@ -16,7 +16,7 @@ laboratorio_1/
 │   ├── config.py           # Rutas, variables del .env y constantes
 │   ├── db.py               # Conexión, consulta() y ejecución de scripts SQL
 │   ├── control.py          # run_id, marca de agua y auditoría de tareas
-│   ├── entorno.py          # Paso 0 y 1: reiniciar el entorno y preparar la base
+│   ├── entorno.py          # Pasos 0, 1 y 8: reiniciar, preparar la base y simular o restaurar F1
 │   ├── extraccion.py       # Paso 2: una función por fuente y cliente HTTP con reintentos
 │   ├── bronze.py           # Paso 3: columnas técnicas, hash y carga en Bronze
 │   ├── silver.py           # Paso 4: homologación y Bronze → Silver
@@ -55,17 +55,17 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 | 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `gold.construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
 | 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | `verificacion.py`; mejoras en `bronze.py`, `sql/04b` y `sql/04c` | ✅ |
 | 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | `pipeline.py`, auditoría en `control.py`, `pg_input_is_valid` en `sql/04a` y `04c` | ✅ |
-| 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | | ⏳ |
+| 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | Paso 4 de `pipeline.py`; `entorno.simular_cambios_incrementales()` y `restaurar_fuente_f1()` | ✅ |
 
 ## Evidencias que pide el cuaderno
 
-- [ ] Código en Git
-- [ ] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold)
-- [ ] Mapeo de transformaciones por capa
-- [ ] Tabla de idempotencia: 3 ejecuciones (inicial, repetida y con 10 órdenes nuevas)
-- [ ] Simulación de errores: API con error 500, archivo inexistente, fecha inválida y caída de conexión en Silver
-- [ ] Capturas de las tablas Bronze, Silver y Gold
-- [ ] Reflexión: desafíos de la carga incremental y la idempotencia
+- [x] Código en Git (paquete `hidrodatos/`, scripts `sql/` y notebook)
+- [x] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold): tabla de 4 columnas en `respuestas_cuaderno.md` · *pendiente: imagen actualizada en `evidencias/`*
+- [x] Mapeo de transformaciones por capa (`respuestas_cuaderno.md`, sección 2)
+- [x] Tabla de idempotencia: 3 ejecuciones (inicial, repetida y con 10 órdenes nuevas) · Evidencia 8.5
+- [x] Simulación de errores: API con error 500, archivo inexistente, fecha inválida y caída de conexión en Silver · Evidencias 7.1 a 7.5
+- [x] Capturas de las tablas Bronze, Silver y Gold (Evidencias 3.x, 4.x y 5.x del notebook) · *pendiente: PDF del notebook en `evidencias/`*
+- [x] Reflexión: desafíos de la carga incremental y la idempotencia (`respuestas_cuaderno.md`, sección 5)
 
 ## Decisiones tomadas
 
@@ -207,3 +207,17 @@ Hasta el Paso 5, todo el pipeline estaba en un solo archivo, `etl_hidrodatos.py`
 | Conexiones muertas en el pool después de un corte | `pool_pre_ping=True` |
 | Una fuente que nunca llegó a Bronze abortaba todo Silver | Su tabla Silver se omite y se informa |
 | Evidencia 4.7 con filas en distinto orden en cada ejecución (`UNION ALL` sin `ORDER BY`) | `ORDER BY` explícito |
+
+### Paso 8 · Actualizar la marca de agua y ejecutar dos veces
+
+| Ejecución | Registros leídos | Insertados | Actualizados | Total en destino | ¿Duplicados? |
+|---|---|---|---|---|---|
+| 1 · Carga inicial | 61 918 | 61 918 | 0 | 61 918 | No |
+| 2 · Repetida (misma marca de agua) | 0 | 0 | 0 | 61 918 | No |
+| 3 · Con 10 órdenes nuevas (script 03) | 35 | 10 | 25 | 61 928 | No |
+
+- **La marca se mueve solo con éxito de punta a punta** (extracción, Silver y Gold). Así un fallo se recupera volviendo a leer el mismo rango, sin perder filas. El Paso 7 lo comprobó en sentido negativo con la API caída y la conexión cortada.
+- **Ejecución 2:** las 7 huellas MD5 de Silver y Gold quedan idénticas, Silver reporta 0 insertadas y 0 actualizadas, y Gold no recalcula ningún día. F3 vuelve a traer las 12 lecturas futuras, que el UPSERT absorbe sin cambios; las resuelve la cuarentena del Laboratorio 2.
+- **Ejecución 3:** Gold recalcula solo 2 de 32 días: el 1 de noviembre (órdenes nuevas) y el 1 de octubre (apertura de las 25 cerradas). La conciliación fuente = Silver = Gold da 61 928.
+- **Restaurar la fuente:** el script 03 modifica `mant.ordenes_trabajo` y el 04 no la restaura. `restaurar_fuente_f1()` la recarga desde el CSV del script 02 con `COPY … FROM STDIN`, porque `\copy` es un comando de `psql`. Se ejecuta en el Paso 0 y al cierre del Paso 8, de modo que el notebook es reproducible aunque una ejecución se interrumpa.
+- **Observación:** el script 03 pone `updated_at = now()` con el reloj de PostgreSQL, que está en UTC, mientras que los datos originales de octubre no tienen zona horaria. Como la comparación `updated_at > marca` ocurre siempre dentro de la base, el incremental funciona. Unificar la zona horaria de la fuente sería una mejora para producción.

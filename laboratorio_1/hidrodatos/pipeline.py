@@ -39,12 +39,14 @@ def _error(e):
 
 
 def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
-    """Ejecuta el pipeline completo y devuelve (run_id, auditoría de la ejecución)."""
+    """Ejecuta el pipeline completo y devuelve (run_id, auditoría de la ejecución).
+    La auditoría trae en .attrs["silver"] y .attrs["gold"] el detalle por tabla."""
     run_id = run_id or control.nuevo_run_id()
     extractores = extractores or {}
     log = print if verbose else (lambda *a, **k: None)
     log(f"Ejecución {run_id}")
     propuestas, fuentes_ok = {}, []
+    detalle = {"silver": None, "gold": None}
 
     # 1 · Extraer + Bronze, una fuente a la vez -------------------------------------------
     for fuente, (tarea, por_defecto, fuente_marca) in FUENTES.items():
@@ -70,7 +72,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
         log("  – Silver omitido: ninguna fuente llegó a Bronze")
     else:
         try:
-            r = silver.cargar_silver(run_id)
+            r = detalle["silver"] = silver.cargar_silver(run_id)
             control.registrar_auditoria(run_id, "cargar_silver", inicio, "success",
                                         leidas=int(r.filas_bronze_leidas.sum()),
                                         escritas=int((r.insertadas + r.actualizadas).sum()),
@@ -90,7 +92,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
         log("  – Gold omitido: Silver no terminó con éxito")
     else:
         try:
-            r = gold.construir_gold(run_id)
+            r = detalle["gold"] = gold.construir_gold(run_id)
             control.registrar_auditoria(run_id, "construir_gold", inicio, "success",
                                         escritas=int(r.filas_insertadas.sum()))
             gold_ok = True
@@ -113,4 +115,6 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
             control.registrar_auditoria(run_id, tarea, inicio, "skipped", error=f"Marca sin cambios: {motivo}")
             log(f"  – Marca de {fuente_marca} sin cambios ({motivo})")
 
-    return run_id, control.auditoria(run_id)
+    resultado = control.auditoria(run_id)
+    resultado.attrs.update(detalle)          # detalle por tabla de Silver y Gold (Paso 8)
+    return run_id, resultado

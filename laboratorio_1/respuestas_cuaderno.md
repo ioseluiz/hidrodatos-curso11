@@ -9,9 +9,9 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 |---|---|---|
 | 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ✅ · Silver ✅ · Gold ✅ |
 | 2. Mapeo de transformaciones por capa | 10 | Bronze ✅ · Silver ✅ · Gold ✅ |
-| 3. Prueba de idempotencia | 11 | ⏳ Paso 8 |
+| 3. Prueba de idempotencia | 11 | ✅ |
 | 4. Simulación de errores | 11 | ✅ |
-| 5. Reflexión y hallazgos | 11 | ⏳ Al final |
+| 5. Reflexión y hallazgos | 11 | ✅ |
 
 ---
 
@@ -40,6 +40,7 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 | Tablas Bronze, modos y filas | Paso 3 (tabla de cargas) y Evidencia 3.1 |
 | Tablas Silver y transformaciones | 4.2 (carga Bronze → Silver) y Evidencias 4.3 a 4.6 |
 | Productos Gold | Paso 5 (tabla de construcción) y Evidencias 5.1 a 5.4 |
+| Idempotencia y manejo de errores | Evidencias 6.1 a 6.7, 7.0 a 7.5 y 8.1 a 8.5 |
 
 Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
 
@@ -73,14 +74,16 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 | Ejecución | Registros leídos | Insertados | Actualizados | Total en destino | ¿Duplicados? |
 |---|---|---|---|---|---|
-| 1 · Carga inicial | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
-| 2 · Repetida (misma marca de agua) | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
-| 3 · Con 10 órdenes nuevas | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| 1 · Carga inicial | 61 918 | 61 918 | 0 | 61 918 | No |
+| 2 · Repetida (misma marca de agua) | 0 | 0 | 0 | 61 918 | No |
+| 3 · Con 10 órdenes nuevas | 35 | 10 | 25 | 61 928 | No |
 
-**Valores esperados según el diseño (se confirman en el Paso 8):**
-- **Ejecución 1:** la marca está en `1900-01-01`, así que lee las 61 918 órdenes. El Paso 2 ya lo verificó en la extracción.
-- **Ejecución 2:** la marca ya está en `2026-11-01 01:56:07`, así que debería leer 0. El Paso 2 lo verificó con `extraer_ordenes(desde=marca_propuesta)`.
-- **Ejecución 3:** el script 03 inserta 10 órdenes nuevas y cierra 25 existentes, así que debería leer 35, insertar 10 y actualizar 25.
+**Respaldo:** Evidencias 8.1 a 8.5 del notebook. Las tres ejecuciones son seguidas, sin reiniciar entre ellas.
+
+- **Ejecución 1:** la marca estaba en `1900-01-01` y se leyeron las 61 918 órdenes. Al terminar todo bien, la marca de F1 pasó a `2026-11-01 01:56:07`.
+- **Ejecución 2:** con la marca ya movida, F1 leyó 0 órdenes. Silver no insertó ni actualizó nada, y las **7 huellas MD5** de Silver y Gold quedaron idénticas. Gold recalculó 0 días.
+- **Ejecución 3:** el script 03 del curso insertó 10 órdenes y cerró 25. El pipeline leyó exactamente esas 35, insertó 10 y actualizó 25: 61 928 = 61 918 + 10. Gold recalculó solo 2 días (1 de octubre y 1 de noviembre) y su total de órdenes concilia con Silver.
+- **¿Duplicados?** 0 por clave primaria en las 7 tablas Silver y Gold después de cada ejecución. Bronze tiene 61 953 filas en 2 lotes, que es la historia esperada: las 25 órdenes cerradas aparecen en su versión abierta y en su versión cerrada.
 
 ---
 
@@ -99,7 +102,13 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 > *¿Qué desafíos encontró al implementar la carga incremental y la idempotencia? ¿Cómo los resolvió?*
 
-⏳ Se redacta al final. Desafíos que ya aparecieron:
+**Respuesta para el cuaderno:**
+
+El mayor desafío fue que la carga incremental y la idempotencia dependen una de la otra. La marca de agua de F1 y F3 se mueve solo cuando extracción, Silver y Gold terminan bien. Si se moviera antes y fallara Silver, esas filas se perderían. Moverla al final obliga a que repetir sea seguro, y eso lo garantizan el UPSERT por clave natural (actualiza solo si el dato cambió), el reemplazo del lote por `_id_ejecucion` en Bronze y el reemplazo de partición por fecha en Gold. Para F3, la marca usa el `ts` máximo válido y no futuro, porque las lecturas de 2027 la habrían congelado. La idempotencia se comprobó con huellas MD5 y no solo contando filas. Las fallas provocadas revelaron errores que los datos normales no mostraban: una fecha imposible revertía todo Silver, un lote vacío rompía el hash y un reintento vacío borraba Bronze. Se corrigieron con `pg_input_is_valid` y con controles de lote vacío. Resultado: 61 918 → 0 → 35 registros leídos, con 0 duplicados.
+
+**Detalle de los desafíos, por paso:**
+
+- **Paso 8 · El script 03 modifica la fuente y el reinicio del curso no la restaura.** Cada ejecución del notebook habría sumado 10 órdenes más. Se agregó `restaurar_fuente_f1()`, que recarga la fuente desde el CSV del script 02, al inicio (Paso 0) y al final del Paso 8.
 
 - **Paso 7 · Una sola fecha imposible detenía todo Silver.** `2026-10-32` pasaba la validación de formato y el `::timestamp` abortaba la transacción completa. Validar el formato no basta: hay que validar el valor (`pg_input_is_valid`). Probar con fallas provocadas encontró un error que los datos reales no tenían.
 - **Paso 7 · Casos borde de la carga incremental.** El lote vacío (F1 sin órdenes nuevas) hacía fallar el hash. Un reintento vacío borraba la historia de Bronze. Ambos aparecieron solo al ejecutar el pipeline varias veces seguidas.
