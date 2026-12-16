@@ -5,10 +5,11 @@ Se construye paso a paso sobre el código base del curso
 (Recursos-Cuaderno-de-trabajo/04 Código Base/etl_hidrodatos.py).
 Cada bloque indica el paso del laboratorio al que pertenece.
 
+    Paso 0 · Reiniciar el entorno de práctica ........ reiniciar_entorno()
     Paso 1 · Preparar la base ........................ preparar_base()
     Paso 2 · Extraer ................................. extraer_activos(), extraer_ordenes(),
                                                        extraer_lecturas(), extraer_geo()
-    Paso 3 · Cargar en Bronze ........................ (pendiente)
+    Paso 3 · Cargar en Bronze ........................ agregar_columnas_tecnicas(), cargar_bronze()
     Paso 4 · Transformar a Silver .................... (pendiente)
     Paso 5 · Construir Gold .......................... (pendiente)
     Paso 6 · Idempotencia ............................ (pendiente)
@@ -62,13 +63,30 @@ def consulta(sql, **params):
 
 
 # ---------------------------------------------------------------------------
+# Paso 0 · Reiniciar el entorno de práctica (para que el notebook sea reproducible)
+# ---------------------------------------------------------------------------
+SCRIPTS_CURSO = RAIZ / "Recursos-Cuaderno-de-trabajo" / "02 Base de datos"
+
+
+def reiniciar_entorno():
+    """Ejecuta el script 04 del curso: borra las tablas de Bronze, vacía Silver, Gold,
+    cuarentena y auditoría, y devuelve las marcas de agua a 1900-01-01.
+    NO toca la fuente mant.ordenes_trabajo."""
+    ejecutar_sql(SCRIPTS_CURSO / "04_reiniciar_entorno.sql")
+
+
+# ---------------------------------------------------------------------------
 # Paso 1 · Preparar la base
 # ---------------------------------------------------------------------------
 def ejecutar_sql(archivo):
-    """Ejecuta un archivo .sql completo dentro de una transacción."""
-    sql = (SQL_DIR / archivo).read_text(encoding="utf-8")
+    """Ejecuta un archivo .sql completo dentro de una transacción.
+    'archivo' puede ser un nombre dentro de sql/ o una ruta completa."""
+    ruta = Path(archivo) if Path(archivo).is_absolute() else SQL_DIR / archivo
+    sql = ruta.read_text(encoding="utf-8")
     with engine.begin() as cx:
-        cx.exec_driver_sql(sql)      # exec_driver_sql: el SQL va tal cual, sin interpretar ':' como parámetros
+        # Cursor directo del driver y SIN parámetros: así ni ':' ni '%' (p. ej. format('%I.%I')
+        # en el script 04 del curso) se interpretan como marcadores de parámetro.
+        cx.connection.cursor().execute(sql)
 
 
 def preparar_base():
@@ -192,3 +210,57 @@ def extraer_geo():
     estaciones = gpd.read_file(DATOS_DIR / "F4_estaciones" / "estaciones.gpkg")
     subcuencas = gpd.read_file(DATOS_DIR / "F5_subcuencas" / "subcuencas.shp")
     return estaciones, subcuencas
+
+
+# ---------------------------------------------------------------------------
+# Paso 3 · Cargar en Bronze
+#   Bronze = el dato TAL COMO LLEGÓ + 4 columnas técnicas. No se limpia, no se
+#   deduplica y no se convierten tipos. El modo de escritura sigue al patrón de
+#   extracción: lo incremental se ACUMULA (append), lo completo se REEMPLAZA.
+# ---------------------------------------------------------------------------
+TABLAS_BRONZE = {
+    #  fuente: (tabla en bronze,   modo,      patrón de extracción)
+    "F1": ("ordenes_trabajo",  "append",  "incremental"),
+    "F2": ("activos_catalogo", "replace", "completa"),
+    "F3": ("lecturas_api",     "append",  "incremental"),
+    "F4": ("estaciones",       "replace", "completa"),
+    "F5": ("subcuencas",       "replace", "completa"),
+}
+
+
+def hash_registro(df):
+    """SHA-256 del CONTENIDO de cada fila (solo columnas de negocio, sin las técnicas).
+    Es determinista: la misma fila produce el mismo hash en cualquier ejecución, así que
+    sirve para detectar duplicados exactos y registros que cambiaron entre cargas.
+    (El código base usaba hash_pandas_object, que depende del tipo de dato de pandas.)"""
+    import hashlib
+    columnas = [c for c in df.columns if not c.startswith("_")]
+    datos = pd.DataFrame({c: df[c] for c in columnas if c != "geometry"}, index=df.index).astype(object)
+    if "geometry" in columnas:                                     # la geometría entra al hash como WKB
+        datos["geometry"] = df.geometry.to_wkb(hex=True).values
+    texto = datos.where(datos.notna(), "").astype(str).agg("|".join, axis=1)
+    return texto.map(lambda t: hashlib.sha256(t.encode("utf-8")).hexdigest())
+
+
+def agregar_columnas_tecnicas(df, fuente, run_id):
+    """Agrega las 4 columnas técnicas que exige el laboratorio."""
+    df = df.copy()
+    df["_fuente"] = fuente                       # de dónde vino la fila
+    df["_fecha_ingesta"] = pd.Timestamp.now()    # cuándo se cargó (igual para todo el lote)
+    df["_id_ejecucion"] = run_id                 # en qué corrida: permite reprocesar o borrar un lote exacto
+    df["_hash_registro"] = hash_registro(df)     # huella del contenido
+    return df
+
+
+def cargar_bronze(df, fuente, run_id):
+    """Escribe un lote en Bronze dentro de UNA transacción: en modo replace, si la carga
+    falla a mitad, el DROP se revierte y la versión anterior de la tabla sigue intacta.
+    Devuelve el número de filas escritas."""
+    tabla, modo, _ = TABLAS_BRONZE[fuente]
+    lote = agregar_columnas_tecnicas(df, fuente, run_id)
+    with engine.begin() as cx:
+        if hasattr(lote, "to_postgis") and "geometry" in lote.columns:
+            lote.to_postgis(tabla, cx, schema="bronze", if_exists=modo, index=False)
+        else:
+            lote.to_sql(tabla, cx, schema="bronze", if_exists=modo, index=False, chunksize=10000)
+    return len(lote)

@@ -7,8 +7,8 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 
 | Sección | Página | Estado |
 |---|---|---|
-| 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ⏳ Paso 3 · Silver ⏳ Paso 4 · Gold ⏳ Paso 5 |
-| 2. Mapeo de transformaciones por capa | 10 | ⏳ Pasos 3 a 6 |
+| 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ✅ · Silver ⏳ Paso 4 · Gold ⏳ Paso 5 |
+| 2. Mapeo de transformaciones por capa | 10 | Bronze ✅ · Silver y Gold ⏳ Pasos 4 a 6 |
 | 3. Prueba de idempotencia | 11 | ⏳ Paso 8 |
 | 4. Simulación de errores | 11 | Esperado 📝 · Observado y ajuste ⏳ Paso 7 |
 | 5. Reflexión y hallazgos | 11 | ⏳ Al final |
@@ -21,11 +21,13 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 
 | FUENTES | BRONZE | SILVER | GOLD |
 |---|---|---|---|
-| **F1** `mant.ordenes_trabajo` (PostgreSQL) · incremental por `updated_at` · 61 918 órdenes en la carga inicial | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
-| **F2** `activos_catalogo.csv` · carga completa · 1 560 filas | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
-| **F3** API REST `/lecturas?desde=` · incremental, 6 páginas · 53 962 lecturas | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
-| **F4** `estaciones.gpkg` (EPSG:32617) · carga completa · 40 puntos | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
-| **F5** `subcuencas.shp` (EPSG:4326) · carga completa · 12 polígonos | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F1** `mant.ordenes_trabajo` (PostgreSQL) · incremental por `updated_at` · 61 918 órdenes en la carga inicial | `bronze.ordenes_trabajo` · append · 61 918 filas · sin transformar + 4 columnas técnicas | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F2** `activos_catalogo.csv` · carga completa · 1 560 filas | `bronze.activos_catalogo` · replace · 1 560 filas · conserva 45 duplicados exactos | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F3** API REST `/lecturas?desde=` · incremental, 6 páginas · 53 962 lecturas | `bronze.lecturas_api` · append · 53 962 filas · todo como TEXT (coma decimal y 2 formatos de ts) · 250 duplicados exactos | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F4** `estaciones.gpkg` (EPSG:32617) · carga completa · 40 puntos | `bronze.estaciones` · replace · 40 puntos · SRID original 32617 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F5** `subcuencas.shp` (EPSG:4326) · carga completa · 12 polígonos | `bronze.subcuencas` · replace · 12 polígonos · SRID original 4326 · SC-07 inválida se conserva | ⏳ Paso 4 | ⏳ Paso 5 |
+
+**Columnas técnicas en Bronze:** `_fuente` · `_fecha_ingesta` · `_id_ejecucion` · `_hash_registro` (SHA-256 del contenido)
 
 **Control:** `etl_control.watermark` con 2 fuentes incrementales (`ordenes_trabajo`, `lecturas_api`), inicializada en `1900-01-01`.
 
@@ -33,6 +35,7 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 |---|---|
 | Fuentes, patrones y filas | Evidencia 2 · Resumen de la extracción |
 | Esquemas y marca de agua | Evidencias 1.1 a 1.3 |
+| Tablas Bronze, modos y filas | Paso 3 (tabla de cargas) y Evidencia 3.1 |
 
 Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
 
@@ -43,13 +46,15 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 | Objeto destino | Capa | Fuente(s) | Transformación aplicada | Clave / estrategia de carga |
 |---|---|---|---|---|
 | *silver.ordenes_trabajo* | *Silver* | *bronze.ordenes_trabajo* | *UPPER(TRIM(estado)); fecha_cierre nula si estado ≠ CERRADA* | *id_orden · UPSERT* |
-| ⏳ | | | | |
-| ⏳ | | | | |
-| ⏳ | | | | |
-| ⏳ | | | | |
-| ⏳ | | | | |
+| bronze.ordenes_trabajo | Bronze | mant.ordenes_trabajo (F1) | Ninguna: dato crudo + `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | Incremental `updated_at > marca` · append por lote (`_id_ejecucion`) |
+| bronze.activos_catalogo | Bronze | activos_catalogo.csv (F2) | Ninguna: todo como texto + columnas técnicas | Completa · replace en una transacción |
+| bronze.lecturas_api | Bronze | API `/lecturas?desde=` (F3) | Ninguna: todo como TEXT (conserva `"0,8"` y `dd/mm/aaaa`) + columnas técnicas | Incremental `?desde=marca` · append por lote |
+| bronze.estaciones | Bronze | estaciones.gpkg (F4) | Ninguna: CRS original EPSG:32617 + columnas técnicas | Completa · replace |
+| bronze.subcuencas | Bronze | subcuencas.shp (F5) | Ninguna: CRS original EPSG:4326 + columnas técnicas | Completa · replace |
+| ⏳ Silver (Paso 4) | | | | |
+| ⏳ Gold (Paso 5) | | | | |
 
-*(La primera fila es el ejemplo del cuaderno. Se llenará con las transformaciones reales de los pasos 3 a 6. Hallazgo ya conocido por el perfilado: `UPPER(TRIM(estado))` no basta, porque deja `CERRADA`/`CERRADO` y `EN PROCESO`/`EN_PROCESO` separados.)*
+*(La primera fila es el ejemplo del cuaderno. Las filas de Silver y Gold se llenarán con las transformaciones reales de los pasos 4 a 6. El cuaderno tiene 5 líneas: al final se eligen las más representativas. Hallazgo ya conocido por el perfilado: `UPPER(TRIM(estado))` no basta, porque deja `CERRADA`/`CERRADO` y `EN PROCESO`/`EN_PROCESO` separados.)*
 
 ---
 
@@ -89,4 +94,6 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 
 - **Paso 2 · Marca de agua de F3 con fechas futuras.** Usar el `ts` máximo llevaría la marca a `2027-01-29` y la carga incremental dejaría de traer datos reales. Se resolvió proponiendo el **máximo `ts` válido y no futuro** (`2026-10-31 23:45`). Efecto secundario: las 12 lecturas futuras vuelven a llegar en cada ejecución, y lo controlan el UPSERT y la cuarentena.
 - **Paso 2 · Nulos convertidos en texto.** El código base hacía `.astype(str)`, que convierte los nulos en `"None"`. Se corrigió para que Bronze reciba nulos reales.
+- **Paso 3 · Append en Bronze sin romper la idempotencia.** F1 y F3 acumulan lotes en Bronze, y cada ejecución repetida agregaría filas. Se resolvió con `_id_ejecucion`: Silver procesa solo el lote de la ejecución actual y la idempotencia se garantiza ahí con UPSERT. Para el notebook se agregó un Paso 0 que reinicia el entorno, de modo que cada ejecución completa parte del mismo estado.
+- **Paso 3 · Hash determinista.** El hash del código base dependía del tipo de dato de pandas. Se cambió por SHA-256 del contenido, que da el mismo valor para la misma fila en cualquier ejecución y delata los duplicados exactos (45 en F2, 250 en F3).
 - **Paso 2 · Separar extracción y marca de agua.** La extracción solo *propone* la nueva marca; se aplica en el Paso 8 si todo termina bien. Si se moviera al extraer y luego fallara Silver, esas filas se perderían.
