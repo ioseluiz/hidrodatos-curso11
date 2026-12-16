@@ -33,7 +33,11 @@ WITH lote AS (
            fecha_cierre = EXCLUDED.fecha_cierre, estado = EXCLUDED.estado,
            tipo_mantenimiento = EXCLUDED.tipo_mantenimiento, costo = EXCLUDED.costo,
            updated_at = EXCLUDED.updated_at, _id_ejecucion = EXCLUDED._id_ejecucion, _fecha_carga = now()
-     WHERE s.updated_at <= EXCLUDED.updated_at
+     WHERE s.updated_at <= EXCLUDED.updated_at                    -- un lote viejo no pisa uno nuevo
+       AND (s.id_activo, s.fecha_apertura, s.fecha_cierre, s.estado, s.tipo_mantenimiento, s.costo, s.updated_at)
+           IS DISTINCT FROM                                       -- Paso 6: si nada cambió, no se reescribe:
+           (EXCLUDED.id_activo, EXCLUDED.fecha_apertura, EXCLUDED.fecha_cierre, EXCLUDED.estado,
+            EXCLUDED.tipo_mantenimiento, EXCLUDED.costo, EXCLUDED.updated_at)   -- reejecutar = 0 actualizadas
     RETURNING (xmax = 0) AS insertada            -- truco de PostgreSQL: xmax = 0 → fila nueva; ≠ 0 → actualizada
 )
 SELECT COUNT(*) FILTER (WHERE insertada)     AS insertadas,

@@ -4,10 +4,15 @@ bronze · Paso 3: cargar en Bronze.
 Bronze = el dato TAL COMO LLEGÓ + 4 columnas técnicas. No se limpia, no se
 deduplica y no se convierten tipos. El modo de escritura sigue al patrón de
 extracción: lo incremental se ACUMULA (append), lo completo se REEMPLAZA.
+
+Idempotencia (Paso 6): en modo append, antes de insertar se borra el lote del
+mismo _id_ejecucion. Si Airflow reintenta la tarea con el mismo run_id, el lote
+se reemplaza en lugar de duplicarse. Un run_id nuevo sí acumula: eso es historia.
 """
 import hashlib
 
 import pandas as pd
+from sqlalchemy import inspect, text
 
 from .db import engine
 
@@ -47,10 +52,13 @@ def agregar_columnas_tecnicas(df, fuente, run_id):
 def cargar_bronze(df, fuente, run_id):
     """Escribe un lote en Bronze dentro de UNA transacción: en modo replace, si la carga
     falla a mitad, el DROP se revierte y la versión anterior de la tabla sigue intacta.
+    En modo append, reemplaza el lote si ya existía uno con el mismo run_id (reintento).
     Devuelve el número de filas escritas."""
     tabla, modo, _ = TABLAS_BRONZE[fuente]
     lote = agregar_columnas_tecnicas(df, fuente, run_id)
     with engine.begin() as cx:
+        if modo == "append" and inspect(cx).has_table(tabla, schema="bronze"):
+            cx.execute(text(f"DELETE FROM bronze.{tabla} WHERE _id_ejecucion = :r"), {"r": run_id})
         if hasattr(lote, "to_postgis") and "geometry" in lote.columns:
             lote.to_postgis(tabla, cx, schema="bronze", if_exists=modo, index=False)
         else:

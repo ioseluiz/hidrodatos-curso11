@@ -50,9 +50,9 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 | Objeto destino | Capa | Fuente(s) | Transformación aplicada | Clave / estrategia de carga |
 |---|---|---|---|---|
 | *silver.ordenes_trabajo* | *Silver* | *bronze.ordenes_trabajo* | *UPPER(TRIM(estado)); fecha_cierre nula si estado ≠ CERRADA* | *id_orden · UPSERT* |
-| bronze.ordenes_trabajo | Bronze | mant.ordenes_trabajo (F1) | Ninguna: dato crudo + `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | Incremental `updated_at > marca` · append por lote (`_id_ejecucion`) |
+| bronze.ordenes_trabajo | Bronze | mant.ordenes_trabajo (F1) | Ninguna: dato crudo + `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | Incremental `updated_at > marca` · append por lote (`_id_ejecucion`); un reintento con el mismo `run_id` reemplaza su lote |
 | bronze.activos_catalogo | Bronze | activos_catalogo.csv (F2) | Ninguna: todo como texto + columnas técnicas | Completa · replace en una transacción |
-| bronze.lecturas_api | Bronze | API `/lecturas?desde=` (F3) | Ninguna: todo como TEXT (conserva `"0,8"` y `dd/mm/aaaa`) + columnas técnicas | Incremental `?desde=marca` · append por lote |
+| bronze.lecturas_api | Bronze | API `/lecturas?desde=` (F3) | Ninguna: todo como TEXT (conserva `"0,8"` y `dd/mm/aaaa`) + columnas técnicas | Incremental `?desde=marca` · append por lote; un reintento con el mismo `run_id` reemplaza su lote |
 | bronze.estaciones | Bronze | estaciones.gpkg (F4) | Ninguna: CRS original EPSG:32617 + columnas técnicas | Completa · replace |
 | bronze.subcuencas | Bronze | subcuencas.shp (F5) | Ninguna: CRS original EPSG:4326 + columnas técnicas | Completa · replace |
 | silver.ordenes_trabajo | Silver | bronze.ordenes_trabajo | Estado homologado con `etl_control.homologacion` (10 variantes → ABIERTA / EN PROCESO / CERRADA; `UPPER(TRIM)` dejaba 5); `UPPER(TRIM(id_activo))`; `fecha_cierre` nula si no está CERRADA | `id_orden` · UPSERT (`DISTINCT ON` por `updated_at` desc; solo actualiza si no es más viejo) |
@@ -100,6 +100,11 @@ Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_Hi
 > *¿Qué desafíos encontró al implementar la carga incremental y la idempotencia? ¿Cómo los resolvió?*
 
 ⏳ Se redacta al final. Desafíos que ya aparecieron:
+
+- **Paso 6 · Demostrar la idempotencia, no solo afirmarla.** Contar filas no basta: dos tablas con el mismo número de filas pueden tener valores distintos. Se calculó una **huella MD5** del contenido de cada tabla Silver y Gold. Después de reejecutar con el mismo lote, de reprocesar un día de Gold y de una ejecución nueva que repitió las 61 918 órdenes, las 7 huellas quedaron idénticas.
+- **Paso 6 · Reintentos de Airflow en Bronze.** Con *append*, reintentar F1 o F3 con el mismo `run_id` duplicaba el lote (123 836 órdenes). Ahora se borra el lote de ese `run_id` antes de insertarlo, en la misma transacción. Un `run_id` nuevo sí acumula, porque Bronze es historia.
+- **Paso 6 · UPSERT que reescribía filas idénticas.** Reejecutar contaba 61 918 órdenes "actualizadas" sin cambios reales. Con `IS DISTINCT FROM` solo se actualiza lo que cambió: reejecutar da **0 insertadas y 0 actualizadas**, y `_id_ejecucion` conserva la corrida que realmente modificó la fila.
+- **Paso 6 · Idempotencia no es lo mismo que incrementalidad.** Una ejecución nueva sin mover la marca de agua deja Silver y Gold intactos, pero duplica Bronze (2 lotes) y repite toda la extracción. La idempotencia protege la exactitud; evitar volver a traer los datos es trabajo de la marca de agua (Paso 8).
 
 - **Paso 2 · Marca de agua de F3 con fechas futuras.** Usar el `ts` máximo llevaría la marca a `2027-01-29` y la carga incremental dejaría de traer datos reales. Se resolvió proponiendo el **máximo `ts` válido y no futuro** (`2026-10-31 23:45`). Efecto secundario: las 12 lecturas futuras vuelven a llegar en cada ejecución, y lo controlan el UPSERT y la cuarentena.
 - **Paso 2 · Nulos convertidos en texto.** El código base hacía `.astype(str)`, que convierte los nulos en `"None"`. Se corrigió para que Bronze reciba nulos reales.

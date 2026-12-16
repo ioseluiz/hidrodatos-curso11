@@ -16,6 +16,7 @@ responsabilidad para que cada parte se lea, pruebe y reutilice por su cuenta
     bronze          Columnas técnicas, hash y carga en Bronze           3
     silver          Homologación y transformación Bronze → Silver       4
     gold            Productos Gold con reemplazo de partición           5
+    verificacion    Huellas MD5 y duplicados por clave (idempotencia)   6, 8
 
 Uso típico (desde laboratorio_1/):
     from hidrodatos import entorno, control, extraccion, bronze, silver, gold, db
@@ -27,4 +28,4 @@ Uso típico (desde laboratorio_1/):
 
 Los scripts SQL viven en laboratorio_1/sql/ (config.SQL_DIR).
 """
-__all__ = ["config", "db", "control", "entorno", "extraccion", "bronze", "silver", "gold"]
+__all__ = ["config", "db", "control", "entorno", "extraccion", "bronze", "silver", "gold", "verificacion"]

@@ -31,6 +31,8 @@ WITH tipificado AS (
     ON CONFLICT (estacion_id, ts) DO UPDATE
        SET lluvia_mm = EXCLUDED.lluvia_mm, nivel_m = EXCLUDED.nivel_m, temp_c = EXCLUDED.temp_c,
            _id_ejecucion = EXCLUDED._id_ejecucion, _fecha_carga = now()
+     WHERE (s.lluvia_mm, s.nivel_m, s.temp_c) IS DISTINCT FROM          -- Paso 6: solo si el valor cambió
+           (EXCLUDED.lluvia_mm, EXCLUDED.nivel_m, EXCLUDED.temp_c)      -- (IS DISTINCT FROM compara bien los NULL)
     RETURNING (xmax = 0) AS insertada
 )
 SELECT (SELECT COUNT(*) FILTER (WHERE insertada)     FROM escritas) AS insertadas,

@@ -20,7 +20,8 @@ laboratorio_1/
 │   ├── extraccion.py       # Paso 2: una función por fuente y cliente HTTP con reintentos
 │   ├── bronze.py           # Paso 3: columnas técnicas, hash y carga en Bronze
 │   ├── silver.py           # Paso 4: homologación y Bronze → Silver
-│   └── gold.py             # Paso 5: productos Gold
+│   ├── gold.py             # Paso 5: productos Gold
+│   └── verificacion.py     # Paso 6 y 8: huellas MD5 y duplicados por clave
 ├── sql/
 │   ├── 01_preparar_base.sql        # Paso 1
 │   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
@@ -51,7 +52,7 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 | 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | `bronze.py`: `agregar_columnas_tecnicas()`, `cargar_bronze()`, `hash_registro()` | ✅ |
 | 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `silver.cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
 | 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | `gold.construir_gold()`, `sql/05a_gold_disponibilidad.sql`, `sql/05b_gold_lluvia.sql` | ✅ |
-| 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | | ⏳ |
+| 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | `verificacion.py`; mejoras en `bronze.py`, `sql/04b` y `sql/04c` | ✅ |
 | 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | | ⏳ |
 | 8 | Actualice la marca de agua solo con éxito y ejecute dos veces sin duplicar | | ⏳ |
 
@@ -161,3 +162,20 @@ Hasta el Paso 5, todo el pipeline estaba en un solo archivo, `etl_hidrodatos.py`
 - **Dependencias en una sola dirección:** `config` → `db` → `control` → `extraccion`, `bronze`, `silver`, `gold`. Ningún módulo de capa importa a otro, así que cada uno se puede probar por separado.
 - **Lo que no cambió:** las funciones, los scripts SQL y los resultados. Se reejecutó el notebook completo y las 54 celdas de código dieron exactamente los mismos resultados (salvo `run_id` y horas).
 - **Lectura del notebook:** cada llamada indica de qué capa viene; por ejemplo, `silver.cargar_silver(run_id)` en lugar de `etl.cargar_silver(run_id)`.
+
+### Paso 6 · Asegurar la idempotencia
+
+| Objeto | Estrategia |
+|---|---|
+| Bronze completas (F2, F4, F5) | `replace` en una transacción |
+| Bronze incrementales (F1, F3) | `append` + reemplazo del lote por `_id_ejecucion` |
+| `silver.ordenes_trabajo`, `silver.lecturas` | UPSERT por clave natural, solo si el contenido cambió |
+| `silver.activos`, `estaciones`, `subcuencas` | `TRUNCATE + INSERT` en una transacción |
+| Gold | Reemplazo de partición por fecha |
+
+- **Prueba con huellas MD5** (`verificacion.huella()`): MD5 del contenido de cada tabla Silver y Gold, solo columnas de negocio y filas ordenadas. Contar filas no basta, porque no detecta valores cambiados. Las 7 huellas quedan idénticas en tres escenarios: reejecución con el mismo lote, reproceso de un día de Gold y ejecución nueva que repite todo F1 y F3.
+- **Mejora 1 · Reintentos en Bronze:** un reintento con el mismo `run_id` duplicaba el lote. Ahora se borra y se vuelve a insertar en la misma transacción. Un `run_id` nuevo sí acumula, porque Bronze es historia.
+- **Mejora 2 · UPSERT sin reescrituras:** `IS DISTINCT FROM` (que compara bien los `NULL`) evita reescribir filas idénticas. Reejecutar da **0 insertadas y 0 actualizadas**, que es la prueba visible de idempotencia. Además, Gold no recalcula días sin cambios y no se generan versiones muertas de filas en PostgreSQL.
+- **Clave primaria leída del catálogo** (`verificacion.duplicados_por_clave()`): 0 duplicados en las 7 tablas. Un `INSERT` sin `ON CONFLICT` es rechazado con `UniqueViolation`: la base es la última barrera.
+- **Limitación conocida:** Gold recalcula los días según el `_id_ejecucion` de las filas de Silver que cambiaron. Si solo cambia una tabla de referencia (por ejemplo, el tipo de un activo en F2), hay que reprocesar con `construir_gold(run_id, desde, hasta)`.
+- **Idempotencia no es incrementalidad:** una ejecución nueva sin mover la marca deja Silver y Gold idénticos, pero acumula un segundo lote en Bronze (123 836 órdenes). Esto lo resuelve el Paso 8.
