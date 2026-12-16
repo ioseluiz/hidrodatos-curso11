@@ -13,7 +13,9 @@ laboratorio_1/
 ├── laboratorio_1.ipynb     # Ejecución paso a paso con resultados (evidencia)
 ├── etl_hidrodatos.py       # Código del pipeline (lo importará el DAG del Laboratorio 3)
 ├── sql/
-│   └── 01_preparar_base.sql
+│   ├── 01_preparar_base.sql        # Paso 1
+│   ├── 02_homologacion.sql         # Paso 4: reglas de estado y tipo de activo
+│   └── 04a…04e_silver_*.sql        # Paso 4: un script por tabla Silver
 └── evidencias/             # Capturas, diagrama de flujo y PDF del notebook
 ```
 
@@ -37,7 +39,7 @@ laboratorio_1/
 | 1 | Prepare la base: esquemas `bronze`, `silver`, `gold`, `etl_control` y `etl_control.watermark` | `sql/01_preparar_base.sql`, `preparar_base()` | ✅ |
 | 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | `extraer_activos()`, `extraer_ordenes()`, `extraer_lecturas()`, `extraer_geo()` | ✅ |
 | 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | `agregar_columnas_tecnicas()`, `cargar_bronze()`, `hash_registro()` | ✅ |
-| 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | | ⏳ |
+| 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | `cargar_silver()`, `sql/02_homologacion.sql`, `sql/04a…04e_silver_*.sql` | ✅ |
 | 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | | ⏳ |
 | 6 | Asegure la idempotencia con UPSERT o reemplazo de partición por fecha | | ⏳ |
 | 7 | Maneje errores: try/except por fuente, reintento con espera para la API, registro y continuación | | ⏳ |
@@ -102,3 +104,24 @@ laboratorio_1/
 - **`_id_ejecucion` es el vínculo con Silver:** Silver procesará solo el lote de la ejecución actual. Por eso el *append* en Bronze no rompe la idempotencia: esta se garantiza en Silver.
 - **Cada carga va en una transacción:** en modo *replace*, si falla a mitad, el `DROP` se revierte y la tabla anterior queda intacta. Recargar F2 deja 1 560 filas, no 3 120.
 - **La marca de agua sigue en `1900-01-01`:** se mueve en el Paso 8.
+
+### Paso 4 · Transformar a Silver
+
+| Tabla Silver | Estrategia | Bronze → Silver | Transformación clave |
+|---|---|---|---|
+| `silver.activos` | TRUNCATE + INSERT | 1 560 → 1 500 | Dedup con regla determinista; `tipo` 22 → 8 |
+| `silver.ordenes_trabajo` | UPSERT `id_orden` | 61 918 → 61 918 | Estado 10 → 3; `id_activo` en mayúsculas |
+| `silver.lecturas` | UPSERT `(estacion_id, ts)` | 53 962 → 53 712 | 2 formatos de `ts` → TIMESTAMP; coma decimal; −250 duplicados |
+| `silver.estaciones` | TRUNCATE + INSERT | 40 → 40 | `activa` → BOOLEAN; EPSG:32617 |
+| `silver.subcuencas` | TRUNCATE + INSERT | 12 → 12 | `ST_MakeValid` + 4326 → 32617 + `ST_Multi`; `area_km2` |
+
+- **SQL dentro de PostgreSQL (ELT):** el dato ya está en Bronze y el motor de la base transforma. Un script por tabla en `sql/`, legible y auditable.
+- **Homologación en una tabla** (`etl_control.homologacion`) y no en un `CASE` dentro del código. El ejemplo del cuaderno, `UPPER(TRIM(estado))`, deja 5 valores (`CERRADO` y `EN_PROCESO` quedan aparte); la tabla los lleva a 3. La función `etl_control.normalizar()` quita tildes, espacios y `_` antes de buscar.
+- **Regla de desempate de activos:** las 15 versiones distintas solo difieren en el nombre, escrito todo en mayúsculas y con espacios. Se conserva la versión que no está toda en mayúsculas y el hash desempata las copias exactas. Es determinista y no se pierde información: los demás atributos son idénticos.
+- **"Bomba centrífuga" se agrupa en "Bomba":** el catálogo canónico tiene 8 tipos, y es un subtipo. Si el negocio necesitara el subtipo, iría en otra columna.
+- **UPSERT seguro:** `DISTINCT ON` antes de `ON CONFLICT` (si una clave viene dos veces en el lote, PostgreSQL aborta); el `UPDATE` solo aplica si lo que llega no es más viejo (`s.updated_at <= EXCLUDED.updated_at`); `RETURNING (xmax = 0)` distingue insertadas de actualizadas, dato que necesita la tabla de idempotencia.
+- **Conversiones seguras:** fechas y números se convierten solo si cumplen el patrón (regex). Lo que no encaja queda NULL o se descarta y se cuenta, sin abortar el lote. Resultado: 0 lecturas descartadas, porque los dos formatos de fecha se reconocen.
+- **SC-07:** `ST_MakeValid` la convierte en un MultiPolygon de 4 partes. Por eso todas se fuerzan a MultiPolygon, que es el tipo de la columna. `area_km2` (117 a 145 km²) se calcula después de reproyectar, en metros.
+- **Una sola transacción para todo Silver:** si algo falla, no quedan tablas a medio actualizar. Es la base del caso "se cae la conexión durante la carga a Silver" (Paso 7).
+- **Efecto colateral positivo:** al pasar `id_activo` a mayúsculas, las 27 órdenes de `act-0042` encontraron su activo y las huérfanas bajaron de 120 a 93.
+- **Alcance:** el Paso 4 estandariza la estructura. Las reglas de validez de negocio (150 lluvias negativas, 12 picos, 12 fechas futuras, EST-099, 1 238 cerradas sin fecha, 52 cierres antes de la apertura, 40 costos negativos, 93 órdenes huérfanas, 2 estaciones fuera de la cuenca) son el Laboratorio 2. Quedan medidas en la evidencia 4.7.
