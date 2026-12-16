@@ -1,0 +1,92 @@
+# Laboratorio No. 1 · Respuestas para el cuaderno de trabajo
+
+Tablas del cuaderno (páginas 9 a 11), en el mismo orden y formato, para copiarlas directamente.
+Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Respaldo** indica dónde verlo.
+
+**Estado:** ✅ lleno con resultados reales · 📝 definido por diseño, falta verificarlo · ⏳ pendiente (paso en que se llena)
+
+| Sección | Página | Estado |
+|---|---|---|
+| 1. Diagrama de flujo del pipeline del equipo | 9 | Fuentes ✅ · Bronze ⏳ Paso 3 · Silver ⏳ Paso 4 · Gold ⏳ Paso 5 |
+| 2. Mapeo de transformaciones por capa | 10 | ⏳ Pasos 3 a 6 |
+| 3. Prueba de idempotencia | 11 | ⏳ Paso 8 |
+| 4. Simulación de errores | 11 | Esperado 📝 · Observado y ajuste ⏳ Paso 7 |
+| 5. Reflexión y hallazgos | 11 | ⏳ Al final |
+
+---
+
+## 1. Diagrama de flujo del pipeline del equipo (página 9)
+
+> *Complete debajo de cada bloque: objetos, transformaciones principales y patrón de carga.*
+
+| FUENTES | BRONZE | SILVER | GOLD |
+|---|---|---|---|
+| **F1** `mant.ordenes_trabajo` (PostgreSQL) · incremental por `updated_at` · 61 918 órdenes en la carga inicial | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F2** `activos_catalogo.csv` · carga completa · 1 560 filas | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F3** API REST `/lecturas?desde=` · incremental, 6 páginas · 53 962 lecturas | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F4** `estaciones.gpkg` (EPSG:32617) · carga completa · 40 puntos | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+| **F5** `subcuencas.shp` (EPSG:4326) · carga completa · 12 polígonos | ⏳ Paso 3 | ⏳ Paso 4 | ⏳ Paso 5 |
+
+**Control:** `etl_control.watermark` con 2 fuentes incrementales (`ordenes_trabajo`, `lecturas_api`), inicializada en `1900-01-01`.
+
+| Respaldo | Notebook |
+|---|---|
+| Fuentes, patrones y filas | Evidencia 2 · Resumen de la extracción |
+| Esquemas y marca de agua | Evidencias 1.1 a 1.3 |
+
+Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
+
+---
+
+## 2. Mapeo de transformaciones por capa (página 10)
+
+| Objeto destino | Capa | Fuente(s) | Transformación aplicada | Clave / estrategia de carga |
+|---|---|---|---|---|
+| *silver.ordenes_trabajo* | *Silver* | *bronze.ordenes_trabajo* | *UPPER(TRIM(estado)); fecha_cierre nula si estado ≠ CERRADA* | *id_orden · UPSERT* |
+| ⏳ | | | | |
+| ⏳ | | | | |
+| ⏳ | | | | |
+| ⏳ | | | | |
+| ⏳ | | | | |
+
+*(La primera fila es el ejemplo del cuaderno. Se llenará con las transformaciones reales de los pasos 3 a 6. Hallazgo ya conocido por el perfilado: `UPPER(TRIM(estado))` no basta, porque deja `CERRADA`/`CERRADO` y `EN PROCESO`/`EN_PROCESO` separados.)*
+
+---
+
+## 3. Prueba de idempotencia (página 11)
+
+> *Ejecute el pipeline tres veces: normal, repetida con la misma marca de agua y después de insertar 10 órdenes nuevas en F1. Registre los conteos de silver.ordenes_trabajo.*
+
+| Ejecución | Registros leídos | Insertados | Actualizados | Total en destino | ¿Duplicados? |
+|---|---|---|---|---|---|
+| 1 · Carga inicial | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| 2 · Repetida (misma marca de agua) | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+| 3 · Con 10 órdenes nuevas | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**Valores esperados según el diseño (se confirman en el Paso 8):**
+- **Ejecución 1:** la marca está en `1900-01-01`, así que lee las 61 918 órdenes. El Paso 2 ya lo verificó en la extracción.
+- **Ejecución 2:** la marca ya está en `2026-11-01 01:56:07`, así que debería leer 0. El Paso 2 lo verificó con `extraer_ordenes(desde=marca_propuesta)`.
+- **Ejecución 3:** el script 03 inserta 10 órdenes nuevas y cierra 25 existentes, así que debería leer 35, insertar 10 y actualizar 25.
+
+---
+
+## 4. Simulación de errores (página 11)
+
+| Falla provocada | Comportamiento esperado | Comportamiento observado | Ajuste realizado |
+|---|---|---|---|
+| La API (F3) responde con error 500 | Reintenta 3 veces con espera; si persiste, registra el error y continúa con F1, F2, F4 y F5. *(Texto del cuaderno.)* | ⏳ Paso 7 | ⏳ Paso 7 |
+| El archivo `activos_catalogo.csv` no existe | 📝 F2 falla de inmediato, sin reintentos (un archivo ausente no aparece solo). Se registra el error en `etl_control.auditoria_ejecucion`, el pipeline continúa con F1, F3, F4 y F5, y Silver conserva el catálogo de la última carga exitosa. | ⏳ Paso 7 | ⏳ Paso 7 |
+| Un registro trae una fecha con formato inválido | 📝 El registro se carga tal cual en Bronze (texto). En Silver, la fecha que no encaja en ningún formato conocido queda sin convertir y el registro se aparta, sin detener el lote. Las fechas `dd/mm/aaaa` conocidas sí se convierten. | ⏳ Paso 7 | ⏳ Paso 7 |
+| Se cae la conexión durante la carga a Silver | 📝 La transacción de Silver se revierte completa (no quedan cargas a medias) y **la marca de agua no se mueve**. Al reintentar, se vuelve a leer el mismo lote y el UPSERT evita duplicados. | ⏳ Paso 7 | ⏳ Paso 7 |
+
+---
+
+## 5. Reflexión y hallazgos (página 11)
+
+> *¿Qué desafíos encontró al implementar la carga incremental y la idempotencia? ¿Cómo los resolvió?*
+
+⏳ Se redacta al final. Desafíos que ya aparecieron:
+
+- **Paso 2 · Marca de agua de F3 con fechas futuras.** Usar el `ts` máximo llevaría la marca a `2027-01-29` y la carga incremental dejaría de traer datos reales. Se resolvió proponiendo el **máximo `ts` válido y no futuro** (`2026-10-31 23:45`). Efecto secundario: las 12 lecturas futuras vuelven a llegar en cada ejecución, y lo controlan el UPSERT y la cuarentena.
+- **Paso 2 · Nulos convertidos en texto.** El código base hacía `.astype(str)`, que convierte los nulos en `"None"`. Se corrigió para que Bronze reciba nulos reales.
+- **Paso 2 · Separar extracción y marca de agua.** La extracción solo *propone* la nueva marca; se aplica en el Paso 8 si todo termina bien. Si se moviera al extraer y luego fallara Silver, esas filas se perderían.

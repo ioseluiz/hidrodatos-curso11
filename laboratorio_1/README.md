@@ -9,6 +9,7 @@ Pipeline que extrae datos de cinco fuentes del caso HidroDatos y los carga en **
 ```
 laboratorio_1/
 ├── README.md               # Este archivo: guía y lista de evidencias
+├── respuestas_cuaderno.md  # Tablas del cuaderno (págs. 9 a 11) llenas con resultados reales
 ├── laboratorio_1.ipynb     # Ejecución paso a paso con resultados (evidencia)
 ├── etl_hidrodatos.py       # Código del pipeline (lo importará el DAG del Laboratorio 3)
 ├── sql/
@@ -33,7 +34,7 @@ laboratorio_1/
 | Paso | Descripción (cuaderno) | Artefactos | Estado |
 |---|---|---|---|
 | 1 | Prepare la base: esquemas `bronze`, `silver`, `gold`, `etl_control` y `etl_control.watermark` | `sql/01_preparar_base.sql`, `preparar_base()` | ✅ |
-| 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | | ⏳ |
+| 2 | Extraiga: F2 completa; F1 incremental por `updated_at`; F3 incremental con `?desde=`; F4 y F5 con GeoPandas | `extraer_activos()`, `extraer_ordenes()`, `extraer_lecturas()`, `extraer_geo()` | ✅ |
 | 3 | Cargue en Bronze sin transformar, con `_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro` | | ⏳ |
 | 4 | Transforme a Silver: tipos, nombres y estados estandarizados, ISO 8601, deduplicación, EPSG:32617 | | ⏳ |
 | 5 | Construya Gold: `disponibilidad_activos_diaria` y `lluvia_subcuenca_diaria` (unión espacial) | | ⏳ |
@@ -59,3 +60,20 @@ laboratorio_1/
 - **Marca de agua solo para F1 y F3**, las fuentes incrementales. F2, F4 y F5 son cargas completas.
 - **Valor inicial `1900-01-01`**: significa "nunca cargado", así que la primera ejecución trae todo el histórico.
 - **Configuración desde `.env`** sin valores por defecto para `PG_URL`: si falta, el pipeline falla en lugar de conectarse con credenciales escritas en el código.
+
+### Paso 2 · Extraer
+
+| Fuente | Patrón | Filas (carga inicial) | Marca propuesta |
+|---|---|---|---|
+| F1 Órdenes | Incremental: `updated_at > marca` | 61 918 | `2026-11-01 01:56:07` |
+| F2 Activos | Completa | 1 560 | – |
+| F3 Lecturas | Incremental: `?desde=marca`, 6 páginas de 10 000 | 53 962 | `2026-10-31 23:45:00` |
+| F4 Estaciones | Completa (GeoPandas, EPSG:32617) | 40 | – |
+| F5 Subcuencas | Completa (GeoPandas, EPSG:4326) | 12 | – |
+
+- **Las funciones solo extraen.** No transforman, no cargan y no mueven la marca de agua: devuelven el dato y una *marca propuesta* que se aplica en el Paso 8, solo si toda la carga termina bien. Así cada responsabilidad se prueba por separado.
+- **F2 y F3 se extraen como texto.** F2 con `dtype=str`; F3 convierte cada valor a texto, pero conserva los nulos como nulos (el código base usaba `.astype(str)`, que convertía `None` en el texto `"None"`). Bronze debe guardar `"0,8"` y `19/10/2026 0:45` exactamente como llegaron.
+- **TODO del código base resuelto (marca de F3):** la marca propuesta es el **máximo `ts` válido y no futuro**. El máximo a secas sería `2027-01-29`, y desde ahí `?desde=` no traería ninguna lectura real.
+- **Consecuencia esperada:** las 12 lecturas de 2027 vuelven a llegar en cada ejecución, porque su `ts` siempre supera la marca. Se controlan con el UPSERT (Paso 6) y la cuarentena (Laboratorio 2).
+- **F4 y F5 en su CRS original.** Reproyectar es una transformación y va en Silver (Paso 4).
+- **Pruebas del filtro incremental:** desde la marca propuesta, F1 devuelve 0 filas y F3 devuelve solo las 12 futuras.
