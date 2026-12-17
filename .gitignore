@@ -39,6 +39,9 @@
 # 5b) Laboratorio No. 1 (usa además la API simulada de F3 y los scripts 03 y 04 de la base)
 !/laboratorio_1/
 
+# 5c) Laboratorio No. 2 (calidad: reglas, Pandera, cuarentena y reporte)
+!/laboratorio_2/
+
 # 6) Nunca subir, esté donde esté (estas reglas van al final para ganar)
 .env
 venv/
