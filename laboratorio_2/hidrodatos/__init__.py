@@ -21,8 +21,9 @@ Pandera, cuarentena, validaciones geoespaciales y reporte de calidad.
     reglas          Matriz de reglas de calidad, severidad y línea base L2 · 1, 2
     calidad         Validación de F3 con Pandera (crítica y advertencias) L2 · 3
     cuarentena      Zona de cuarentena, advertencias y reproceso        L2 · 4
-    pipeline (L2)   + tareas validar_calidad y validar_geo; reprocesar_cuarentena()  L2 · 4, 5
+    pipeline (L2)   + tareas validar_calidad, validar_geo y reporte_calidad; reprocesar_cuarentena()  L2 · 4, 5, 6
     geo             Validaciones geoespaciales de F4 y F5 (GeoPandas) y mapa  L2 · 5
+    reporte         Reporte de calidad por dimensión, semáforo y decisión sobre el lote  L2 · 6
 
 Uso típico (desde laboratorio_2/):
     from hidrodatos import reglas
@@ -39,4 +40,4 @@ Uso típico (desde laboratorio_2/):
 Los scripts SQL viven en laboratorio_2/sql/ (config.SQL_DIR).
 """
 __all__ = ["config", "db", "control", "entorno", "extraccion", "bronze", "silver", "gold", "verificacion",
-           "pipeline", "reglas", "calidad", "cuarentena", "geo"]
+           "pipeline", "reglas", "calidad", "cuarentena", "geo", "reporte"]

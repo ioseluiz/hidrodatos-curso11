@@ -153,6 +153,13 @@ def validar_geo():
     except CapaRetenida as e:
         retenidas["F5"] = str(e)
 
+    # Una capa retenida queda registrada como hallazgo de la capa completa (crítico, sin corregir):
+    # el reporte de calidad (Paso 6) cuenta todos sus objetos como inválidos.
+    for capa, motivo in retenidas.items():
+        hallazgos.append(_hallazgo(lotes[capa], capa, f"{capa} · capa completa", "G02" if capa == "F4" else "G01",
+                                   motivo, f"Capa retenida · silver.{'estaciones' if capa == 'F4' else 'subcuencas'} "
+                                   f"conserva su última versión", None, False))
+
     validas = est.iloc[0:0]
     if "F4" not in retenidas:
         # G03 · Coordenadas nulas, vacías o (0, 0) ------------------------------------------

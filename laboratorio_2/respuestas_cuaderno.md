@@ -7,12 +7,12 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 
 | Sección | Página | Estado |
 |---|---|---|
-| 1. Matriz de reglas de calidad | 14 | ✅ (N.º fallas de F3 confirmado por Pandera y de F4 y F5 por GeoPandas; F1 se confirma en el Paso 6) |
+| 1. Matriz de reglas de calidad | 14 | ✅ |
 | 2. Validaciones geoespaciales implementadas | 15 | ✅ |
 | 3. Zona de cuarentena | 15 | ✅ |
-| 4. Reporte de calidad de datos | 16 | ⏳ Paso 6 |
-| 5. Decisión sobre el lote | 16 | ⏳ Paso 6 |
-| 6. Reflexión y hallazgos | 16 | ⏳ Paso 6 |
+| 4. Reporte de calidad de datos | 16 | ✅ |
+| 5. Decisión sobre el lote | 16 | ✅ |
+| 6. Reflexión y hallazgos | 16 | ✅ |
 
 ---
 
@@ -106,26 +106,76 @@ Todos los hallazgos quedan en `quarantine.geometrias_observadas` (capa, objeto, 
 
 ## 4. Reporte de calidad de datos (página 16)
 
-⏳ Se llena en el Paso 6.
+Lote completo de F3 (primera ejecución con validación, `RUN_L2`) y capas F4 y F5. % calidad = válidos ÷ total × 100. **Válido = cumple las reglas críticas de la dimensión**; las advertencias (entre paréntesis) se informan y no restan.
 
 | Dimensión | Regla(s) asociada(s) | Total registros | Válidos | % calidad | Umbral | Estado |
 |---|---|---|---|---|---|---|
-| Completitud | | | | | ≥ 98 % | |
-| Unicidad | | | | | 100 % | |
-| Validez de rangos | | | | | ≥ 99 % | |
-| Validez de formato | | | | | ≥ 99 % | |
-| Integridad referencial | | | | | 100 % | |
-| Oportunidad (frescura) | | | | | < 2 h | |
-| Validez geoespacial | | | | | 100 % | |
+| Completitud | R02 (O01) | 53 712 | 53 512 | 99,63 % | ≥ 98 % | 🟢 Verde |
+| Unicidad | R05 | 53 712 | 53 712 | 100,00 % | 100 % | 🟢 Verde |
+| Validez de rangos | R01 · R06 · R09 · R10 (R11 · O02 · O03) | 53 712 | 53 528 | 99,66 % | ≥ 99 % | 🟢 Verde |
+| Validez de formato | R03 (R07 · R08 · R12) | 53 712 | 53 712 | 100,00 % | ≥ 99 % | 🟢 Verde |
+| Integridad referencial | R04 (O04) | 53 712 | 53 616 | 99,82 % | 100 % | 🟡 Amarillo |
+| Oportunidad (frescura) | SLA del contrato 2.2 | — | — | < 0,01 h (≈ 6 s de latencia) | < 2 h | 🟢 Verde |
+| Validez geoespacial | G01 · G02 · G03 (G04 · G05) | 52 | 51 | 98,08 % | 100 % | 🟡 Amarillo |
+
+Notas:
+- **Total registros:** 53 962 lecturas recibidas, menos 250 copias exactas = 53 712 lecturas distintas. Unicidad se mide después de descartar las copias, como pide el contrato; solo fallaría un conflicto de contenido (no hubo).
+- **Validez de rangos:** 162 de lluvia fuera de 0–200, 12 con fecha futura y 10 con temperatura centinela (184 lecturas).
+- **Integridad referencial:** las 96 lecturas de EST-099, que no está en el catálogo F4.
+- **Validez geoespacial:** 40 estaciones + 12 subcuencas. SC-07 se corrige en Silver y cuenta como válida; EST-040 (coordenada en (0, 0)) no se puede corregir.
+- **Oportunidad:** se mide la latencia del pipeline, porque el dataset es un histórico simulado de octubre de 2026 y la antigüedad del dato daría semanas por diseño.
+- **Advertencias registradas:** 80 de F3 (40 fechas dd/mm/aaaa, 40 con coma decimal) y, en F1, 1 238 órdenes cerradas sin fecha de cierre, 52 con cierre anterior a la apertura, 40 con costo negativo y 93 de activos fuera del catálogo.
+- El reporte de cada ejecución se guarda en `etl_control.reporte_calidad` (notebook, evidencias 6.1 y 6.3).
 
 ---
 
 ## 5. Decisión sobre el lote (página 16)
 
-⏳ Se llena en el Paso 6.
+☐ Publicar en Gold  ☒ **Publicar con advertencia**  ☐ Retener el lote
+
+**Justificación:** ninguna dimensión queda en rojo. Completitud, unicidad, rangos, formato y oportunidad cumplen su umbral. Dos quedan en **amarillo**, a menos de 2 puntos del 100 %:
+- **Integridad referencial (99,82 %):** las 96 lecturas de EST-099, estación fuera del catálogo.
+- **Validez geoespacial (98,08 %):** EST-040 con coordenada (0, 0).
+
+Las dos fallas están aisladas: las 96 lecturas están en cuarentena y EST-040 queda sin geometría, así que ninguna entra a los indicadores Gold. El lote se publica **marcado con advertencia** (`etl_control.decision_lote`) y se avisa al productor. Cuando el catálogo incluya EST-099 y EST-040 tenga su coordenada, las lecturas se reprocesan desde cuarentena y el reporte puede quedar todo en verde.
+
+La decisión la toma el pipeline (tarea `reporte_calidad`, entre Silver y Gold). Con un rojo no construye Gold y no mueve la marca de agua. Se comprobó con dos casos:
+- un lote con 6 % de lluvia nula (completitud 93,95 %);
+- F4 entregada en EPSG:4326 (validez geoespacial 23 %).
+
+En ambos el lote se retuvo y Gold quedó idéntico (evidencias 6.4, 6.5 y 5.6).
 
 ---
 
 ## 6. Reflexión y hallazgos (página 16)
 
-⏳ Se llena en el Paso 6.
+**¿Qué errores de calidad aparecieron con mayor frecuencia?**
+
+| # | Error | Fuente · regla | Registros | Patrón |
+|---|---|---|---|---|
+| 1 | Orden CERRADA sin fecha de cierre | F1 · O01 | 1 238 | En los tres tipos de mantenimiento (preventivo, correctivo, inspección) |
+| 2 | Lluvia nula | F3 · R02 | 200 | Huecos sueltos en 39 estaciones: fallas de transmisión, no una estación caída |
+| 3 | Lluvia fuera de rango | F3 · R01 | 162 | 150 negativas (−0,5 a −5,0: calibración o resta de acumulados) y 12 centinelas (350, 999) |
+| 4 | Estación fuera del catálogo | F3 · R04 | 96 | Todas de EST-099 en un solo día (24-oct) |
+| 5 | Activo fuera del catálogo | F1 · O04 | 93 | Órdenes de activos que no están en F2 |
+| 6 | Formato de fecha y coma decimal | F3 · R07, R08 | 40 + 40 | `dd/mm/aaaa` y `0,8`; se normalizan en Silver |
+| 7 | Fecha futura | F3 · R06 | 12 | Lecturas de 2027: relojes adelantados |
+| 8 | Temperatura centinela | F3 · R09 | 10 | −20, 85 y 99,9 en 9 estaciones |
+| 9 | Geometrías | F4 · G03, G04 · F5 · G01, G05 | 5 | Autointersección de SC-07 (invade SC-08 y SC-11), EST-040 en (0, 0), EST-038 fuera de la cuenca |
+
+En F3, el problema dominante son los **valores imposibles o ausentes en la medición misma** (nulos, negativos, centinelas): 372 de las 480 lecturas en cuarentena.
+
+**¿Qué mejora propondría al productor del dato para evitarlos en origen?**
+1. **Validar en el registrador o en la API antes de publicar**, con el contrato de la Actividad 2.2. La lluvia debe estar entre 0 y 200, y un dato faltante debe enviarse como **nulo, nunca como centinela** (999, −20, 85, 99,9). Un centinela parece un dato real; un nulo honesto se detecta.
+2. **Calibrar y mantener los pluviómetros** que reportan lluvia negativa. La cuarentena da la lista por estación para priorizar.
+3. **Dar de alta la estación en el catálogo F4 antes de que transmita** (EST-099), con un flujo que lo obligue.
+4. **Sincronizar el reloj de los registradores por NTP**, para que no haya lecturas con fecha futura.
+5. **Usar un único formato de salida en la API:** ISO 8601 y punto decimal.
+6. **Revisar F4 y F5 antes de exportar:**
+   - validar la topología (`ST_IsValid`, sin solapamientos entre subcuencas);
+   - rechazar puntos en (0, 0);
+   - fijar EPSG:32617 en el contrato de exportación;
+   - resolver con hidrología a qué subcuenca pertenecen los 5,62 km² que comparten SC-07 y SC-11.
+7. **En el sistema de mantenimiento (F1):** hacer obligatoria la fecha de cierre al pasar una orden a CERRADA, y no aceptar costos negativos ni activos fuera del catálogo F2.
+
+La cuarentena (`quarantine.lecturas_rechazadas`) y el registro geoespacial (`quarantine.geometrias_observadas`) le dan al productor la lista exacta de lo que debe corregir, con la regla incumplida y el valor original. Cuando corrija, el reproceso del Paso 4 recupera esos registros sin cargar el lote otra vez.

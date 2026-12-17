@@ -17,7 +17,8 @@ def reiniciar_entorno():
     ejecutar_sql(config.SCRIPTS_CURSO / "04_reiniciar_entorno.sql")
     # Lab. 2: el script 04 vacía la cuarentena de lecturas pero no conoce las tablas nuevas
     with engine.begin() as cx:
-        for tabla in ("etl_control.advertencias_calidad", "quarantine.geometrias_observadas"):
+        for tabla in ("etl_control.advertencias_calidad", "quarantine.geometrias_observadas",
+                      "etl_control.reporte_calidad", "etl_control.decision_lote"):
             cx.execute(text(f"DO $$ BEGIN IF to_regclass('{tabla}') IS NOT NULL THEN TRUNCATE {tabla}; END IF; END $$"))
 
 
@@ -29,6 +30,7 @@ def preparar_base():
     ejecutar_sql("01_preparar_base.sql")
     ejecutar_sql("06_cuarentena.sql")
     ejecutar_sql("07_validaciones_geo.sql")
+    ejecutar_sql("08_reporte_calidad.sql")
 
 
 def simular_cambios_incrementales():

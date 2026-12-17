@@ -11,7 +11,11 @@ pipeline · Paso 7: orquestación con manejo de errores.
        Silver conserva la última versión buena.
     2. Silver, solo si al menos una fuente llegó a Bronze. Si falla, toda su
        transacción se revierte y Gold no se ejecuta.
-    3. Gold, solo si Silver terminó bien.
+    2b. (Lab. 2) Reporte de calidad: un indicador por dimensión con su semáforo y la
+       decisión sobre el lote. Si es "Retener el lote", Gold no se construye y conserva
+       su última versión; con "Publicar con advertencia", Gold se construye y la
+       advertencia queda en etl_control.decision_lote.
+    3. Gold, solo si Silver terminó bien y el reporte no retuvo el lote.
     4. Marca de agua de F1 y F3: se mueve SOLO si su extracción, Silver y Gold
        terminaron bien (Paso 8). En cualquier otro caso queda donde estaba y la
        próxima ejecución vuelve a leer el mismo rango sin perder nada.
@@ -24,7 +28,7 @@ provocar una falla en las pruebas) sin modificar el código del pipeline.
 """
 from datetime import datetime
 
-from . import bronze, calidad, config, control, cuarentena, extraccion, geo, gold, silver
+from . import bronze, calidad, config, control, cuarentena, extraccion, geo, gold, reporte, silver
 
 # fuente: (tarea de auditoría, extractor por defecto, fuente de marca de agua o None)
 FUENTES = {
@@ -55,7 +59,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True,
     log = print if verbose else (lambda *a, **k: None)
     log(f"Ejecución {run_id}" + ("" if validar else " · SIN validación de calidad"))
     propuestas, fuentes_ok = {}, []
-    detalle = {"silver": None, "gold": None, "calidad": None, "cuarentena": None, "geo": None}
+    detalle = {"silver": None, "gold": None, "calidad": None, "cuarentena": None, "geo": None, "reporte": None}
     seleccion = {f: v for f, v in FUENTES.items() if fuentes is None or f in fuentes}
 
     # 1 · Extraer + Bronze, una fuente a la vez -------------------------------------------
@@ -142,10 +146,33 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True,
             control.registrar_auditoria(run_id, "cargar_silver", inicio, "failed", error=_error(e))
             log(f"  ✘ Silver: {_error(e)} · transacción revertida")
 
+    # 2b · Reporte de calidad y decisión sobre el lote (Laboratorio 2) ---------------------
+    inicio, retenido = datetime.now(), None
+    if not validar:
+        control.registrar_auditoria(run_id, "reporte_calidad", inicio, "skipped", error="Validación desactivada")
+    elif not silver_ok:
+        control.registrar_auditoria(run_id, "reporte_calidad", inicio, "skipped", error="Silver no terminó con éxito")
+    else:
+        try:
+            ind, decision, justificacion = reporte.generar(run_id)
+            detalle["reporte"] = ind
+            retenido = justificacion if decision == reporte.RETENER else None
+            control.registrar_auditoria(run_id, "reporte_calidad", inicio, "failed" if retenido else "success",
+                                        error=f"{decision}: {justificacion}" if decision != reporte.PUBLICAR else None)
+            semaforo = " · ".join(f"{e} {n}" for e, n in ind.estado.value_counts().items())
+            log(f"  {'✘' if retenido else '✔'} Reporte de calidad: {semaforo} → {decision}")
+        except Exception as e:                    # sin reporte no se puede certificar el lote
+            retenido = f"El reporte de calidad falló: {_error(e)}"
+            control.registrar_auditoria(run_id, "reporte_calidad", inicio, "failed", error=_error(e))
+            log(f"  ✘ Reporte de calidad: {_error(e)} · el lote no se publica")
+
     # 3 · Gold --------------------------------------------------------------------------
     inicio = datetime.now()
     gold_ok = False
-    if not silver_ok:
+    if retenido:
+        control.registrar_auditoria(run_id, "construir_gold", inicio, "skipped", error="Lote retenido por calidad")
+        log("  – Gold omitido: lote retenido por calidad, conserva su última versión")
+    elif not silver_ok:
         control.registrar_auditoria(run_id, "construir_gold", inicio, "skipped", error="Silver no terminó con éxito")
         log("  – Gold omitido: Silver no terminó con éxito")
     else:
@@ -170,6 +197,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True,
             log(f"  ✔ Marca de {fuente_marca} → {propuestas[fuente_marca]}")
         else:
             motivo = ("la extracción o la validación falló" if fuente not in fuentes_ok
+                      else "lote retenido por calidad" if retenido
                       else "Silver o Gold no terminaron con éxito")
             control.registrar_auditoria(run_id, tarea, inicio, "skipped", error=f"Marca sin cambios: {motivo}")
             log(f"  – Marca de {fuente_marca} sin cambios ({motivo})")

@@ -17,13 +17,15 @@ laboratorio_2/
 │   ├── reglas.py           # Pasos 1 y 2: matriz de reglas, severidad y línea base
 │   ├── calidad.py          # Paso 3: validación de F3 con Pandera (esquema crítico y de advertencias)
 │   ├── cuarentena.py       # Paso 4: cuarentena, registro de advertencias y reproceso
-│   └── geo.py              # Paso 5: validaciones geoespaciales de F4 y F5 (GeoPandas) y mapa
+│   ├── geo.py              # Paso 5: validaciones geoespaciales de F4 y F5 (GeoPandas) y mapa
+│   └── reporte.py          # Paso 6: reporte de calidad por dimensión, semáforo y decisión sobre el lote
 │                           # Pasos 4 y 5 también amplían pipeline.py, silver.py y entorno.py (ver abajo)
 ├── sql/                    # Scripts del Laboratorio 1 +
 │   ├── 04c_silver_lecturas.sql   # Paso 4: excluye lo que la validación rechazó
 │   ├── 04d, 04e_silver_*.sql     # Paso 5: aplican las correcciones geoespaciales registradas
 │   ├── 06_cuarentena.sql         # Paso 4: zona de cuarentena y registro de advertencias
-│   └── 07_validaciones_geo.sql   # Paso 5: registro de hallazgos geoespaciales
+│   ├── 07_validaciones_geo.sql   # Paso 5: registro de hallazgos geoespaciales
+│   └── 08_reporte_calidad.sql    # Paso 6: reporte por dimensión y decisión de cada ejecución
 └── evidencias/
     ├── Mapa_Validaciones_Geo.png # Paso 5: mapa de los hallazgos (también en el notebook)
     └── Mapa_Validaciones_Geo.svg # Fuente vectorial del mapa
@@ -57,7 +59,7 @@ Los mismos del Laboratorio 1:
 | 3 | Implementar las reglas con Pandera en modo *lazy* | `calidad.validar_lecturas()`, `calidad.contrastar_linea_base()` | ✅ |
 | 4 | Tabla `quarantine.lecturas_rechazadas` (registro original, regla, motivo, `_id_ejecucion`, fecha) | `sql/06_cuarentena.sql`, `cuarentena.py`, tarea `validar_calidad` en `pipeline.py`, exclusión en `sql/04c`, `pipeline.reprocesar_cuarentena()` | ✅ |
 | 5 | Validar las geometrías de F4 y F5 y corregir las que sea posible | `geo.py`, tarea `validar_geo`, `sql/07_validaciones_geo.sql`, correcciones en `sql/04d` y `04e` | ✅ |
-| 6 | Indicadores por dimensión, comparación con umbrales y decisión sobre Gold | ⏳ | ⏳ |
+| 6 | Indicadores por dimensión, comparación con umbrales y decisión sobre Gold | `reporte.py`, tarea `reporte_calidad` entre Silver y Gold, `sql/08_reporte_calidad.sql` | ✅ |
 
 ## Evidencias que pide el cuaderno
 
@@ -65,7 +67,7 @@ Los mismos del Laboratorio 1:
 - [x] Código de validación: Pandera (`hidrodatos/calidad.py`, notebook Paso 3) · validación geoespacial (`hidrodatos/geo.py`, notebook Paso 5)
 - [x] Tabla de cuarentena con registros (notebook, evidencias 4.1 a 4.3 y 4.8)
 - [x] Validaciones geoespaciales (`respuestas_cuaderno.md`, sección 2 · notebook, evidencias 5.1 a 5.6 · `evidencias/Mapa_Validaciones_Geo.png`)
-- [ ] Reporte de calidad con la decisión sobre el lote
+- [x] Reporte de calidad con la decisión sobre el lote (`respuestas_cuaderno.md`, secciones 4 a 6 · notebook, evidencias 6.1 a 6.6)
 
 ## Decisiones tomadas
 
@@ -191,4 +193,27 @@ Los mismos del Laboratorio 1:
 - **G04 encuentra 1 estación, no 2 como la línea base:** EST-040 no está fuera de la cuenca, perdió su coordenada, y eso lo detecta G03. Se evalúa G03 antes que G04.
 - **Cada capa se valida por su cuenta.** La primera versión se detenía al retener F4 por CRS, y entonces F5 se recargaba en Silver sin sus correcciones (SC-07 volvía a 4 partes). Ahora retener una capa no impide validar la otra.
 - **Mapa como evidencia** (`geo.mapa_svg()`): SVG generado desde las mismas geometrías, sin agregar `matplotlib` a las dependencias. Dos paneles (cuenca completa y acercamiento a SC-07), con la paleta validada de tres colores, rótulos directos y leyenda.
+
+### Paso 6 · Reporte de calidad y decisión sobre el lote
+
+| Dimensión | Total | Válidos | % calidad | Umbral | Estado |
+|---|---|---|---|---|---|
+| Completitud | 53 712 | 53 512 | 99,63 % | ≥ 98 % | 🟢 verde |
+| Unicidad | 53 712 | 53 712 | 100 % | 100 % | 🟢 verde |
+| Validez de rangos | 53 712 | 53 528 | 99,66 % | ≥ 99 % | 🟢 verde |
+| Validez de formato | 53 712 | 53 712 | 100 % | ≥ 99 % | 🟢 verde |
+| Integridad referencial | 53 712 | 53 616 | 99,82 % | 100 % | 🟡 amarillo |
+| Oportunidad (frescura) | — | — | < 0,01 h | < 2 h | 🟢 verde |
+| Validez geoespacial | 52 | 51 | 98,08 % | 100 % | 🟡 amarillo |
+
+**Decisión: publicar con advertencia.**
+
+- **El reporte es una tarea del pipeline, entre Silver y Gold** (`reporte_calidad`), no un cálculo posterior. Así la decisión manda: con **Retener el lote**, Gold no se construye y conserva su última versión, y la marca de agua no avanza. Si el propio reporte falla, el lote tampoco se publica, porque sin reporte no se puede certificar. Cada ejecución deja su reporte en `etl_control.reporte_calidad` y su decisión en `etl_control.decision_lote`.
+- **Válido = cumple las reglas críticas de la dimensión.** Las advertencias se informan aparte y no restan, como en la severidad del Paso 2 y el contrato de la Actividad 2.2.
+- **El total son las lecturas distintas del lote, sin las re-recibidas.** Las copias exactas no son registros nuevos. Las 12 lecturas de 2027 ya están pendientes en cuarentena y llegan en cada ejecución: si se contaran otra vez, toda ejecución incremental saldría en rojo por un problema ya registrado. Sin registros nuevos, la dimensión queda en "sin datos" y no decide.
+- **Oportunidad se mide como latencia del pipeline**, no como antigüedad del dato. El dataset es un histórico de octubre de 2026: la antigüedad daría semanas y retendría todo lote por cómo está hecho el dataset. El detalle del reporte informa la última lectura de Silver. En producción se usaría la antigüedad contra el SLA.
+- **Una capa geoespacial retenida cuenta entera como inválida.** La primera versión no registraba la retención de F4 como hallazgo: la capa geoespacial salía en verde y el lote se **publicaba** con F4 en el CRS equivocado. Ahora la retención queda como un hallazgo G02 de la capa completa, validez geoespacial cae a 23 % y el lote se retiene.
+- **Comprobación independiente:** el total y los válidos de completitud e integridad se recalculan con SQL sobre el texto de Bronze y coinciden con el reporte (evidencia 6.3).
+- **Prueba de retención:** un lote de 1 000 lecturas con 60 sin lluvia da completitud 93,95 % (rojo). El lote se retiene, Gold queda idéntico (misma huella md5), la marca de agua no se mueve y las 60 lecturas quedan en cuarentena (evidencia 6.4).
+- **El Paso 2 anticipaba "publicar"**, porque el 99,11 % de lecturas válidas supera el ≥ 98 % del contrato. El reporte por dimensión es más exigente: integridad y geoespacial piden 100 %, y un problema concentrado (EST-099, EST-040) basta para ponerlas en amarillo.
 
