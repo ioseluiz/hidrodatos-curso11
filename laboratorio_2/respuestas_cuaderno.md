@@ -7,7 +7,7 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 
 | Sección | Página | Estado |
 |---|---|---|
-| 1. Matriz de reglas de calidad | 14 | Reglas y severidad ✅ · N.º fallas 📝 (línea base; se confirma en el Paso 3) |
+| 1. Matriz de reglas de calidad | 14 | ✅ (N.º fallas de F3 confirmado por Pandera; F1, F4 y F5 se confirman en los pasos 5 y 6) |
 | 2. Validaciones geoespaciales implementadas | 15 | ⏳ Paso 5 |
 | 3. Zona de cuarentena | 15 | ⏳ Paso 4 |
 | 4. Reporte de calidad de datos | 16 | ⏳ Paso 6 |
@@ -28,7 +28,7 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 | 2 | `geometry` (F5) | Geoespacial | Geometría válida y CRS = EPSG:32617 | Crítica | `make_valid()`; si falla, cuarentena | 1 |
 | 3 | `lluvia_mm` (F3) | Completitud | No nula (campo obligatorio del contrato) | Crítica | Cuarentena | 200 |
 | 4 | `estacion_id` (F3) | Formato | Cumple `^EST-\d{3}$` | Crítica | Cuarentena | 0 |
-| 5 | `estacion_id` (F3) | Integridad referencial | Existe en `silver.estaciones` (F4) | Crítica | Cuarentena y aviso al productor | 96 |
+| 5 | `estacion_id` (F3) | Integridad referencial | Existe en el catálogo F4 cargado en la misma ejecución | Crítica | Cuarentena y aviso al productor | 96 |
 | 6 | `(estacion_id, ts)` (F3) | Unicidad | Una sola lectura por estación e instante | Crítica | Copia exacta: se conserva una · contenido distinto: cuarentena | 250 |
 | 7 | `ts` (F3) | Rango temporal | `ts` ≤ momento de la carga | Crítica | Cuarentena · no mueve la marca de agua | 12 |
 | 8 | `ts` (F3) | Formato | ISO 8601; `dd/mm/aaaa h:mm` se normaliza; otro formato es crítico | Advertencia | Normalizar en Silver y registrar | 40 |
@@ -53,7 +53,7 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 | Respaldo | Notebook |
 |---|---|
 | Matriz | Paso 1 · `reglas.matriz()` |
-| N.º fallas | Evidencia 1.1 · línea base sobre Bronze |
+| N.º fallas | Evidencia 1.1 · línea base sobre Bronze · Evidencia 3.2 · Pandera da las mismas cifras en las 12 reglas de F3 |
 | Severidad e impacto | Paso 2 · Evidencia 2.1 |
 
 ---

@@ -14,7 +14,8 @@ laboratorio_2/
 ├── hidrodatos/             # Paquete del pipeline: el del Laboratorio 1 + la capa de calidad
 │   ├── (config, db, control, entorno, extraccion, bronze, silver, gold, verificacion, pipeline)
 │   │                       # Laboratorio 1, sin cambios
-│   └── reglas.py           # Pasos 1 y 2: matriz de reglas, severidad y línea base
+│   ├── reglas.py           # Pasos 1 y 2: matriz de reglas, severidad y línea base
+│   └── calidad.py          # Paso 3: validación de F3 con Pandera (esquema crítico y de advertencias)
 ├── sql/                    # Scripts del Laboratorio 1, sin cambios
 └── evidencias/
 ```
@@ -44,7 +45,7 @@ Los mismos del Laboratorio 1:
 | 0 | Reiniciar el entorno y cargar el punto de partida (pipeline del Laboratorio 1, sin calidad) | `entorno`, `pipeline` del Laboratorio 1 | ✅ |
 | 1 | Matriz con al menos 8 reglas, 2 geoespaciales, a partir del contrato de la Actividad 2.2 | `reglas.REGLAS`, `reglas.matriz()`, `reglas.medir_linea_base()` | ✅ |
 | 2 | Severidad: crítica (cuarentena) o advertencia (pasa a Silver y se registra) | `reglas.impacto_criticas()` | ✅ |
-| 3 | Implementar las reglas con Pandera en modo *lazy* | ⏳ | ⏳ |
+| 3 | Implementar las reglas con Pandera en modo *lazy* | `calidad.validar_lecturas()`, `calidad.contrastar_linea_base()` | ✅ |
 | 4 | Tabla `quarantine.lecturas_rechazadas` (registro original, regla, motivo, `_id_ejecucion`, fecha) | ⏳ | ⏳ |
 | 5 | Validar las geometrías de F4 y F5 y corregir las que sea posible | ⏳ | ⏳ |
 | 6 | Indicadores por dimensión, comparación con umbrales y decisión sobre Gold | ⏳ | ⏳ |
@@ -52,7 +53,7 @@ Los mismos del Laboratorio 1:
 ## Evidencias que pide el cuaderno
 
 - [x] Matriz de reglas (`respuestas_cuaderno.md`, sección 1 · notebook, Paso 1)
-- [ ] Código de validación (Pandera y validación geoespacial)
+- [ ] Código de validación: Pandera ✅ (`hidrodatos/calidad.py`, notebook Paso 3) · validación geoespacial ⏳
 - [ ] Tabla de cuarentena con registros
 - [ ] Validaciones geoespaciales
 - [ ] Reporte de calidad con la decisión sobre el lote
@@ -96,3 +97,34 @@ Los mismos del Laboratorio 1:
 - **Formatos (R07, R08) son advertencias:** son 80 lecturas correctas en un formato incorrecto que Silver ya normaliza desde el Laboratorio 1.
 - **EST-040 (G03):** va a cuarentena la estación, no sus lecturas, que son físicamente válidas. Quedan fuera de Gold hasta que se corrija la coordenada.
 - **Impacto medido:** 480 de 53 712 lecturas distintas irían a cuarentena. Quedan válidas el 99,11 %, sobre el criterio de aceptación de ≥ 98 %. Hipótesis para el Paso 6: el lote se publica en Gold sin esas 480 lecturas.
+
+### Paso 3 · Validación con Pandera
+
+| Etapa | Lecturas |
+|---|---|
+| Lote en Bronze | 53 962 |
+| Copias exactas descartadas (R05) | 250 |
+| Rechazadas por reglas críticas | 480 (R01 162 · R02 200 · R04 96 · R06 12 · R09 10) |
+| **Válidas para Silver** | **53 232** |
+| Advertencias registradas (pasan a Silver) | 80 (R07 40 · R08 40) |
+
+- **Dos esquemas Pandera, ambos `lazy=True`:** uno crítico (lo que falla irá a cuarentena) y uno de advertencias que se aplica solo a los registros que pasaron (registra, no rechaza). Es la severidad del Paso 2 hecha código.
+- **Construidos desde la matriz:** cada check lleva el id de su regla y cada falla de Pandera se traduce a ese id por columna y posición (`check_number`), porque Pandera no informa el nombre del check. Los nulos (`not_nullable`) y la unicidad (`multiple_fields_uniqueness`) tienen su propia correspondencia. El motivo combina el valor encontrado y el criterio de la matriz.
+- **Copias exactas antes del esquema:** se descartan por `_hash_registro`. La unicidad de Pandera (`unique=["estacion_id","ts"]`) marca **todas** las copias, incluida la primera; tras descartar las exactas, lo que queda repetido es un conflicto de contenido y las dos versiones van a cuarentena.
+- **Catálogo de estaciones de Bronze, no de Silver:** la validación corre antes de Silver, y en la primera carga `silver.estaciones` está vacía. Se ajustó la línea base de R04 para medir contra la misma tabla.
+- **Estructura antes que registros:** si falta una columna del contrato (o Pandera informa una falla sin índice, como un tipo incorrecto), se lanza `ValueError` y se retiene el lote completo.
+- **Fechas en `datetime64[ns]`:** pandas 3 crea `datetime64[us]` y el esquema del código base fallaba por tipo de dato.
+
+**Verificaciones:**
+
+| Prueba | Resultado |
+|---|---|
+| Pandera contra la línea base SQL del Paso 1 | 12 de 12 reglas coinciden (evidencia 3.2) |
+| Muestra de la Actividad 2.1 | Filas 3, 4, 5, 6 y 8 rechazadas; fila 2 descartada; fila 7 normalizada con R07 y R08: las respuestas de la actividad (evidencia 3.4) |
+| Modo *lazy* | La fila 8 de la muestra se rechaza con **las dos** reglas, `R01, R09` |
+| Conflicto de unicidad fabricado | Las dos versiones de la clave van a cuarentena con R05 (evidencia 3.5) |
+| Columna renombrada (`lluvia_mm` → `lluvia`) | Lote retenido con `ValueError` (evidencia 3.5) |
+| Tipificación de Python contra `silver.lecturas` (SQL) | 53 232 de 53 232 encontradas, 0 valores distintos (evidencia 3.6) |
+
+**Error encontrado gracias al contraste con la línea base:** la primera versión usaba un solo mapa `(columna, n.º de check) → regla` para los dos esquemas. En `lluvia_mm` el check 0 es R01 en el crítico y R11 en el de advertencias, y el segundo sobrescribía al primero: Pandera reportaba 0 fallas de R01 y 162 de R11 (lo mismo con R06 y R12 en `ts`). Las cifras por regla no coincidían con la línea base. Ahora cada esquema tiene su propio mapa.
+

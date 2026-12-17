@@ -70,9 +70,11 @@ REGLAS = [
           "Cumple el patrón ^EST-\\d{3}$", CRITICA, "Cuarentena", "Validez de formato",
           _LECTURAS + r"SELECT COUNT(*) FROM l WHERE estacion_id IS NULL OR estacion_id !~ '^EST-\d{3}$'"),
     Regla("R04", "F3", "estacion_id", "Integridad referencial",
-          "Existe en silver.estaciones (catálogo F4)", CRITICA, "Cuarentena y aviso al productor",
+          "Existe en el catálogo F4 cargado en la misma ejecución", CRITICA, "Cuarentena y aviso al productor",
           "Integridad referencial",
-          _LECTURAS + "SELECT COUNT(*) FROM l WHERE estacion_id NOT IN (SELECT estacion_id FROM silver.estaciones)"),
+          # bronze.estaciones y no silver: la validación corre ANTES de Silver (ver calidad.estaciones_catalogo)
+          _LECTURAS + "SELECT COUNT(*) FROM l WHERE estacion_id NOT IN "
+                      "(SELECT UPPER(TRIM(estacion_id)) FROM bronze.estaciones)"),
     Regla("R05", "F3", "(estacion_id, ts)", "Unicidad",
           "Una sola lectura por estación e instante", CRITICA,
           "Copia exacta: se conserva una y se descarta el resto · contenido distinto: cuarentena", "Unicidad",
@@ -182,7 +184,7 @@ FROM (
            COALESCE((lluvia < 0 OR lluvia > 200)::int, 0)
          + (lluvia IS NULL)::int
          + COALESCE((estacion_id !~ '^EST-\d{3}$')::int, 1)
-         + COALESCE((estacion_id NOT IN (SELECT estacion_id FROM silver.estaciones))::int, 0)
+         + COALESCE((estacion_id NOT IN (SELECT UPPER(TRIM(estacion_id)) FROM bronze.estaciones))::int, 0)
          + COALESCE((ts_t > now())::int, 0)
          + COALESCE((temp < 10 OR temp > 45)::int, 0)
          + COALESCE((nivel < 0 OR nivel > 10)::int, 0) AS n_reglas

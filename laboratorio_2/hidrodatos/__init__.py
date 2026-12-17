@@ -19,13 +19,17 @@ Pandera, cuarentena, validaciones geoespaciales y reporte de calidad.
     verificacion    Huellas MD5 y duplicados por clave (idempotencia)   L1 · 6, 8
     pipeline        Orquestación con manejo de errores por fuente       L1 · 7, 8
     reglas          Matriz de reglas de calidad, severidad y línea base L2 · 1, 2
+    calidad         Validación de F3 con Pandera (crítica y advertencias) L2 · 3
 
 Uso típico (desde laboratorio_2/):
     from hidrodatos import reglas
     reglas.matriz()                       # la matriz del cuaderno
     reglas.medir_linea_base(run_id)       # cuántos registros incumplen cada regla
 
+    from hidrodatos import calidad
+    val = calidad.validar_lecturas(run_id)  # válidos, rechazados, advertencias, copias descartadas
+
 Los scripts SQL viven en laboratorio_2/sql/ (config.SQL_DIR).
 """
 __all__ = ["config", "db", "control", "entorno", "extraccion", "bronze", "silver", "gold", "verificacion",
-           "pipeline", "reglas"]
+           "pipeline", "reglas", "calidad"]
