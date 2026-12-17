@@ -7,8 +7,8 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 
 | Sección | Página | Estado |
 |---|---|---|
-| 1. Matriz de reglas de calidad | 14 | ✅ (N.º fallas de F3 confirmado por Pandera; F1, F4 y F5 se confirman en los pasos 5 y 6) |
-| 2. Validaciones geoespaciales implementadas | 15 | ⏳ Paso 5 |
+| 1. Matriz de reglas de calidad | 14 | ✅ (N.º fallas de F3 confirmado por Pandera y de F4 y F5 por GeoPandas; F1 se confirma en el Paso 6) |
+| 2. Validaciones geoespaciales implementadas | 15 | ✅ |
 | 3. Zona de cuarentena | 15 | ✅ |
 | 4. Reporte de calidad de datos | 16 | ⏳ Paso 6 |
 | 5. Decisión sobre el lote | 16 | ⏳ Paso 6 |
@@ -39,7 +39,7 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 | 13 | `ts` (F3) | Formato (granularidad) | Minutos ∈ {00, 15, 30, 45} y segundos = 00 | Advertencia | Pasa a Silver y se registra | 0 |
 | 14 | `geometry` (F4) | Geoespacial · CRS | CRS de origen = EPSG:32617 | Crítica | Detener la carga de F4 | 0 |
 | 15 | `geometry` (F4) | Geoespacial · coordenadas | Punto no nulo, no vacío y distinto de (0, 0) | Crítica | Cuarentena de la estación; sus lecturas pasan con advertencia | 1 |
-| 16 | `geometry` (F4) | Geoespacial · dentro de la cuenca | `ST_Within`(estación, unión de F5) | Advertencia | Se conserva marcada; su lluvia no entra a Gold; aviso al productor | 2 |
+| 16 | `geometry` (F4) | Geoespacial · dentro de la cuenca | `ST_Within`(estación, unión de F5) | Advertencia | Se conserva marcada; su lluvia no entra a Gold; aviso al productor | 1 (EST-038; EST-040 se cuenta en la fila 15) |
 | 17 | `geometry` (F5) | Geoespacial · solapamiento | Las subcuencas no se solapan | Advertencia | Se registra el par y el área; revisión con el productor | 2 |
 | 18 | `fecha_cierre` (F1) | Completitud condicional | Si `estado = CERRADA`, `fecha_cierre` no nula | Advertencia | Pasa a Silver y se registra | 1 238 |
 | 19 | `fecha_cierre` (F1) | Consistencia | `fecha_cierre` ≥ `fecha_apertura` | Advertencia | Pasa a Silver; no suma horas fuera de servicio | 52 |
@@ -60,15 +60,24 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 
 ## 2. Validaciones geoespaciales implementadas (página 15)
 
-⏳ Se llena en el Paso 5. Hallazgos de la línea base, para orientar la implementación:
-
 | Validación | Cómo se verifica | Registros afectados | Acción tomada |
 |---|---|---|---|
-| Validez de la geometría | ⏳ | 1 (SC-07, autointersección) | ⏳ |
-| CRS esperado (EPSG:32617) | ⏳ | 0 | ⏳ |
-| Dentro del área de la cuenca | ⏳ | 2 (EST-038 a 19,7 km; EST-040) | ⏳ |
-| Solapamientos entre subcuencas | ⏳ | 2 pares (SC-07 × SC-08: 3,6 km²; SC-07 × SC-11: 5,6 km²) | ⏳ |
-| Coordenadas nulas o en (0,0) | ⏳ | 1 (EST-040 en (0, 0)) | ⏳ |
+| Validez de la geometría | GeoPandas `is_valid` + `explain_validity` sobre F5 en Bronze | 1 · SC-07 (autointersección en el borde este) | `make_valid` (`ST_MakeValid` en Silver): 4 partes, 124,53 km². La parte de 3,63 km² contenida en SC-08 se descarta → 3 partes, 120,90 km². Corregida |
+| CRS esperado (EPSG:32617) | `crs.to_epsg()` de F4; F5 se reproyecta de 4326 a 32617 y se verifica el CRS final | 0 (en la simulación con F4 en EPSG:4326: 1 capa) | Si F4 llega en otro CRS, se retiene la capa: `silver.estaciones` conserva su última versión buena |
+| Dentro del área de la cuenca | `within(unión de las subcuencas corregidas)` | 1 · EST-038, a 19,7 km del límite | Se conserva en Silver con sus lecturas; su lluvia no entra a Gold; aviso al productor |
+| Solapamientos entre subcuencas | Intersección de áreas por pares (> 1 000 m²) | 2 · SC-07 × SC-08 (3,63 km²) y SC-07 × SC-11 (5,62 km²) | SC-08: es un pliegue de SC-07 que crea la reparación; la parte se descarta (corregido). SC-11: viene del dato original; se registra para que el productor decida. Ninguna estación en la zona: sin doble conteo en Gold |
+| Coordenadas nulas o en (0,0) | `isna`, `is_empty`, `x == 0 and y == 0` | 1 · EST-040 en (0, 0), a 1 067 km de la cuenca | La estación queda en Silver sin geometría; sus 1 336 lecturas siguen en Silver; fuera de Gold hasta que se corrija la coordenada |
+
+Todos los hallazgos quedan en `quarantine.geometrias_observadas` (capa, objeto, regla, severidad, detalle, acción, si se corrigió y la geometría original en WKT).
+
+| Respaldo | Notebook |
+|---|---|
+| Diagnóstico de SC-07 | Paso 5 · tabla de las 4 partes de `make_valid` |
+| Tabla de validaciones | Evidencia 5.1 |
+| Hallazgos registrados | Evidencia 5.2 |
+| Silver después de corregir | Evidencias 5.3 y 5.4 |
+| Mapa | Evidencia 5.5 · `evidencias/Mapa_Validaciones_Geo.png` |
+| F4 en otro CRS | Evidencia 5.6 |
 
 ---
 

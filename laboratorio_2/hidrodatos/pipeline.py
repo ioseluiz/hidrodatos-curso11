@@ -6,6 +6,9 @@ pipeline · Paso 7: orquestación con manejo de errores.
     1b. (Lab. 2) Validar la calidad del lote de F3 con Pandera: los rechazados van a
        cuarentena y Silver los excluye. Si el lote no cumple la ESTRUCTURA del contrato,
        se retiene completo: silver.lecturas no se carga y la marca de F3 no se mueve.
+    1c. (Lab. 2) Validar F4 y F5 con GeoPandas (reglas G01–G05). Los hallazgos se registran
+       y Silver aplica sus correcciones. Si una capa incumple el CRS, se retiene: su tabla
+       Silver conserva la última versión buena.
     2. Silver, solo si al menos una fuente llegó a Bronze. Si falla, toda su
        transacción se revierte y Gold no se ejecuta.
     3. Gold, solo si Silver terminó bien.
@@ -21,7 +24,7 @@ provocar una falla en las pruebas) sin modificar el código del pipeline.
 """
 from datetime import datetime
 
-from . import bronze, calidad, config, control, cuarentena, extraccion, gold, silver
+from . import bronze, calidad, config, control, cuarentena, extraccion, geo, gold, silver
 
 # fuente: (tarea de auditoría, extractor por defecto, fuente de marca de agua o None)
 FUENTES = {
@@ -52,7 +55,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True,
     log = print if verbose else (lambda *a, **k: None)
     log(f"Ejecución {run_id}" + ("" if validar else " · SIN validación de calidad"))
     propuestas, fuentes_ok = {}, []
-    detalle = {"silver": None, "gold": None, "calidad": None, "cuarentena": None}
+    detalle = {"silver": None, "gold": None, "calidad": None, "cuarentena": None, "geo": None}
     seleccion = {f: v for f, v in FUENTES.items() if fuentes is None or f in fuentes}
 
     # 1 · Extraer + Bronze, una fuente a la vez -------------------------------------------
@@ -92,6 +95,32 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True,
             fuentes_ok.remove("F3")
             omitir.add("silver.lecturas")
             log(f"  ✘ Calidad F3: {_error(e)} · lote retenido, no pasa a Silver")
+
+    # 1c · Validar las geometrías de F4 y F5 (Laboratorio 2) ------------------------------
+    inicio = datetime.now()
+    if not ({"F4", "F5"} & set(fuentes_ok)):
+        control.registrar_auditoria(run_id, "validar_geo", inicio, "skipped", error="Ni F4 ni F5 llegaron a Bronze")
+    elif not validar:
+        control.registrar_auditoria(run_id, "validar_geo", inicio, "skipped", error="Validación desactivada")
+    else:
+        try:
+            h, lotes, retenidas, _, _ = geo.validar_geo()
+            geo.registrar(h, lotes)
+            detalle["geo"] = h
+            for capa in retenidas:
+                omitir.add("silver.estaciones" if capa == "F4" else "silver.subcuencas")
+            criticos = h[h.severidad == "Crítica"]
+            control.registrar_auditoria(run_id, "validar_geo", inicio, "failed" if retenidas else "success",
+                                        escritas=int(h.corregida.sum()),
+                                        rechazadas=len(criticos) - int(criticos.corregida.sum()),
+                                        error="; ".join(f"{c} retenida: {m}" for c, m in retenidas.items()) or None)
+            log(f"  {'✘' if retenidas else '✔'} Calidad geo: {len(h)} hallazgos ({int(h.corregida.sum())} corregidos "
+                f"en Silver, {len(h) - int(h.corregida.sum())} registrados para el productor)"
+                + "".join(f" · {c} retenida ({m}), conserva su última versión en Silver" for c, m in retenidas.items()))
+        except Exception as e:                                    # falla inesperada: no se tocan F4 ni F5
+            omitir.update({"silver.estaciones", "silver.subcuencas"})
+            control.registrar_auditoria(run_id, "validar_geo", inicio, "failed", error=_error(e))
+            log(f"  ✘ Calidad geo: {_error(e)} · F4 y F5 conservan su última versión en Silver")
 
     # 2 · Silver ------------------------------------------------------------------------
     inicio = datetime.now()

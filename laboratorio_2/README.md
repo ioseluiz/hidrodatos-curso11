@@ -16,12 +16,17 @@ laboratorio_2/
 │   │                       # Laboratorio 1
 │   ├── reglas.py           # Pasos 1 y 2: matriz de reglas, severidad y línea base
 │   ├── calidad.py          # Paso 3: validación de F3 con Pandera (esquema crítico y de advertencias)
-│   └── cuarentena.py       # Paso 4: cuarentena, registro de advertencias y reproceso
-│                           # Paso 4 también amplía pipeline.py, silver.py y entorno.py (ver abajo)
+│   ├── cuarentena.py       # Paso 4: cuarentena, registro de advertencias y reproceso
+│   └── geo.py              # Paso 5: validaciones geoespaciales de F4 y F5 (GeoPandas) y mapa
+│                           # Pasos 4 y 5 también amplían pipeline.py, silver.py y entorno.py (ver abajo)
 ├── sql/                    # Scripts del Laboratorio 1 +
 │   ├── 04c_silver_lecturas.sql   # Paso 4: excluye lo que la validación rechazó
-│   └── 06_cuarentena.sql         # Paso 4: zona de cuarentena y registro de advertencias
+│   ├── 04d, 04e_silver_*.sql     # Paso 5: aplican las correcciones geoespaciales registradas
+│   ├── 06_cuarentena.sql         # Paso 4: zona de cuarentena y registro de advertencias
+│   └── 07_validaciones_geo.sql   # Paso 5: registro de hallazgos geoespaciales
 └── evidencias/
+    ├── Mapa_Validaciones_Geo.png # Paso 5: mapa de los hallazgos (también en el notebook)
+    └── Mapa_Validaciones_Geo.svg # Fuente vectorial del mapa
 ```
 
 ### Por qué una copia del paquete del Laboratorio 1
@@ -51,15 +56,15 @@ Los mismos del Laboratorio 1:
 | 2 | Severidad: crítica (cuarentena) o advertencia (pasa a Silver y se registra) | `reglas.impacto_criticas()` | ✅ |
 | 3 | Implementar las reglas con Pandera en modo *lazy* | `calidad.validar_lecturas()`, `calidad.contrastar_linea_base()` | ✅ |
 | 4 | Tabla `quarantine.lecturas_rechazadas` (registro original, regla, motivo, `_id_ejecucion`, fecha) | `sql/06_cuarentena.sql`, `cuarentena.py`, tarea `validar_calidad` en `pipeline.py`, exclusión en `sql/04c`, `pipeline.reprocesar_cuarentena()` | ✅ |
-| 5 | Validar las geometrías de F4 y F5 y corregir las que sea posible | ⏳ | ⏳ |
+| 5 | Validar las geometrías de F4 y F5 y corregir las que sea posible | `geo.py`, tarea `validar_geo`, `sql/07_validaciones_geo.sql`, correcciones en `sql/04d` y `04e` | ✅ |
 | 6 | Indicadores por dimensión, comparación con umbrales y decisión sobre Gold | ⏳ | ⏳ |
 
 ## Evidencias que pide el cuaderno
 
 - [x] Matriz de reglas (`respuestas_cuaderno.md`, sección 1 · notebook, Paso 1)
-- [ ] Código de validación: Pandera ✅ (`hidrodatos/calidad.py`, notebook Paso 3) · validación geoespacial ⏳
+- [x] Código de validación: Pandera (`hidrodatos/calidad.py`, notebook Paso 3) · validación geoespacial (`hidrodatos/geo.py`, notebook Paso 5)
 - [x] Tabla de cuarentena con registros (notebook, evidencias 4.1 a 4.3 y 4.8)
-- [ ] Validaciones geoespaciales
+- [x] Validaciones geoespaciales (`respuestas_cuaderno.md`, sección 2 · notebook, evidencias 5.1 a 5.6 · `evidencias/Mapa_Validaciones_Geo.png`)
 - [ ] Reporte de calidad con la decisión sobre el lote
 
 ## Decisiones tomadas
@@ -167,4 +172,23 @@ Los mismos del Laboratorio 1:
 | Silver excluía todo hash pendiente en cuarentena | Un registro que vuelve sin cambios pero ya cumple (p. ej. su estación se catalogó) quedaba excluido para siempre. Y un reproceso que lo rechazaba de nuevo lo marcaba como reprocesado y se perdía | `ultima_ejecucion`: Silver excluye solo lo que rechazó su ejecución, y el reproceso no marca lo que se volvió a rechazar sin cambios |
 
 **Efecto en Gold:** cambian 92 de las 168 filas de `gold.lluvia_subcuenca_diaria` (la cifra que el Laboratorio 1 anticipó en su Paso 5). La lluvia diaria máxima baja de 380,1 a 87,2 mm; por ejemplo, SC-10 el 2026-10-29 pasa de 380,1 a 49,0 mm (evidencia 4.5).
+
+### Paso 5 · Validaciones geoespaciales
+
+| Validación | Hallazgos | Corregidos en Silver | Acción |
+|---|---|---|---|
+| Validez de la geometría (G01) | 1 · SC-07, autointersección | 1 | `make_valid` (4 partes, 124,53 km²) |
+| CRS esperado (G02) | 0 (1 en la simulación) | — | Retener F4; `silver.estaciones` conserva su última versión |
+| Dentro de la cuenca (G04) | 1 · EST-038, a 19,7 km | 0 | Se registra; su lluvia no entra a Gold |
+| Solapamientos (G05) | 2 · SC-07 × SC-08 (3,63 km²), SC-07 × SC-11 (5,62 km²) | 1 | Parte invasora descartada; el de SC-11 se registra para el productor |
+| Coordenadas nulas o en (0,0) (G03) | 1 · EST-040 | 0 | Estación sin geometría en Silver; sus lecturas siguen |
+
+- **GeoPandas decide, Silver obedece.** `geo.py` valida las capas tal como están en Bronze y registra cada hallazgo en `quarantine.geometrias_observadas` con la acción que Silver debe aplicar (`geom_nula`, `descartar_parte`, `excluir`). `sql/04d` y `04e` buscan los hallazgos **del lote de Bronze que cargan** (no de la ejecución actual): un reproceso de F3 que no recarga F4 ni F5 sigue aplicando sus correcciones. Sin validación no hay hallazgos y Silver queda como en el Laboratorio 1.
+- **Diagnóstico de SC-07 antes de corregir.** `make_valid` la parte en 4 piezas. Una de 3,633 km² cae **al 100 % dentro de SC-08**: es un pliegue del anillo original que invade a la vecina, y es exactamente el solapamiento SC-07 × SC-08 de la línea base. El solapamiento con SC-11 (5,62 km²) está en la parte principal: viene del dato original.
+- **Criterio de corrección objetivo:** se descarta una parte de una reparación si está contenida en un 99 % o más en otra subcuenca, porque esa área ya tiene dueña. El solapamiento del dato original no se corrige: decidir qué subcuenca es dueña del área es una decisión hidrológica del productor. Ninguna estación cae en esa zona, así que no hay doble conteo en Gold.
+- **Resultado en Silver:** SC-07 pasa de 4 partes y 124,53 km² a 3 partes y 120,90 km². Las 12 subcuencas son válidas y están en EPSG:32617. Queda un solo solapamiento, el del dato original.
+- **EST-040 se conserva sin geometría, no se borra.** Sus 1 336 lecturas son válidas y siguen en Silver; solo su ubicación es desconocida. Si se borrara, sus lecturas quedarían huérfanas en Silver.
+- **G04 encuentra 1 estación, no 2 como la línea base:** EST-040 no está fuera de la cuenca, perdió su coordenada, y eso lo detecta G03. Se evalúa G03 antes que G04.
+- **Cada capa se valida por su cuenta.** La primera versión se detenía al retener F4 por CRS, y entonces F5 se recargaba en Silver sin sus correcciones (SC-07 volvía a 4 partes). Ahora retener una capa no impide validar la otra.
+- **Mapa como evidencia** (`geo.mapa_svg()`): SVG generado desde las mismas geometrías, sin agregar `matplotlib` a las dependencias. Dos paneles (cuenca completa y acercamiento a SC-07), con la paleta validada de tres colores, rótulos directos y leyenda.
 
