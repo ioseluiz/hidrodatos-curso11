@@ -15,11 +15,18 @@ def reiniciar_entorno():
     Gold, cuarentena y auditoría, y devuelve las marcas de agua a 1900-01-01.
     NO toca la fuente mant.ordenes_trabajo. Hace reproducible el notebook."""
     ejecutar_sql(config.SCRIPTS_CURSO / "04_reiniciar_entorno.sql")
+    # Lab. 2: el script 04 vacía la cuarentena pero no conoce el registro de advertencias
+    with engine.begin() as cx:
+        cx.execute(text("DO $$ BEGIN IF to_regclass('etl_control.advertencias_calidad') IS NOT NULL "
+                        "THEN TRUNCATE etl_control.advertencias_calidad; END IF; END $$"))
 
 
 def preparar_base():
-    """Paso 1: crea los esquemas y etl_control.watermark (idempotente)."""
+    """Paso 1: crea los esquemas y etl_control.watermark (idempotente).
+    Lab. 2: también la zona de cuarentena (sql/06), porque Silver (sql/04c) la consulta
+    siempre, incluso cuando el pipeline se ejecuta sin validación."""
     ejecutar_sql("01_preparar_base.sql")
+    ejecutar_sql("06_cuarentena.sql")
 
 
 def simular_cambios_incrementales():

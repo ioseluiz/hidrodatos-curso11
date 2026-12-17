@@ -9,7 +9,7 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 |---|---|---|
 | 1. Matriz de reglas de calidad | 14 | ✅ (N.º fallas de F3 confirmado por Pandera; F1, F4 y F5 se confirman en los pasos 5 y 6) |
 | 2. Validaciones geoespaciales implementadas | 15 | ⏳ Paso 5 |
-| 3. Zona de cuarentena | 15 | ⏳ Paso 4 |
+| 3. Zona de cuarentena | 15 | ✅ |
 | 4. Reporte de calidad de datos | 16 | ⏳ Paso 6 |
 | 5. Decisión sobre el lote | 16 | ⏳ Paso 6 |
 | 6. Reflexión y hallazgos | 16 | ⏳ Paso 6 |
@@ -74,9 +74,24 @@ Cada valor sale de la ejecución real de `laboratorio_2.ipynb`; la columna **Res
 
 ## 3. Zona de cuarentena (página 15)
 
-⏳ Se llena en el Paso 4.
+> *Registros rechazados: ___ · Causas principales: ___ · ¿Cómo se reprocesan una vez corregidos? ___*
 
-Registros rechazados: ⏳ · Causas principales: ⏳ · ¿Cómo se reprocesan una vez corregidos? ⏳
+**Registros rechazados:** 480 (de 53 962 lecturas del lote; además se descartaron 250 copias exactas, que no son rechazos).
+
+**Causas principales:** lluvia nula (200) · lluvia fuera de rango (162: 150 negativas y 12 picos de 350, 512 y 999 mm) · estación inexistente EST-099 (96) · fecha futura (12) · temperatura centinela −20, 85 y 99,9 °C (10).
+
+**¿Cómo se reprocesan una vez corregidos?** El registro corregido vuelve a entrar al pipeline como un lote nuevo de F3 (`pipeline.reprocesar_cuarentena`): pasa por la misma validación y, si cumple, llega a Silver y Gold, que recalcula solo los días afectados. El original queda en la tabla marcado como reprocesado, con la fecha y la ejecución del reproceso. Si vuelve a fallar, sigue pendiente. Ejemplo ejecutado: las 10 temperaturas centinela se corrigieron a `null` (el contrato dice que, si el sensor no mide, se envía `null`) y salieron de cuarentena; las 12 lecturas de 2027 no tienen corrección posible y siguen pendientes.
+
+**Tabla `quarantine.lecturas_rechazadas`:** registro original (JSONB), regla, motivo, `_id_ejecucion` y fecha, como pide el cuaderno, más `_hash_registro`, `estacion_id`, `ts`, `ultima_ejecucion`, `veces_recibido`, `fecha_reproceso` y `reprocesado_en`.
+
+| Respaldo | Notebook |
+|---|---|
+| Estructura de la tabla | Evidencia 4.1 |
+| Registros en cuarentena (un ejemplo por regla) | Evidencia 4.2 |
+| Resumen por regla | Evidencia 4.3 |
+| Conciliación Bronze = descartadas + cuarentena + Silver | Evidencia 4.4 |
+| Idempotencia (segunda ejecución y reintento) | Evidencia 4.7 |
+| Reproceso | Evidencia 4.8 |
 
 ---
 

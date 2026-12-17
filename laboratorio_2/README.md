@@ -13,16 +13,20 @@ laboratorio_2/
 ├── laboratorio_2.ipynb     # Ejecución paso a paso con resultados (evidencia)
 ├── hidrodatos/             # Paquete del pipeline: el del Laboratorio 1 + la capa de calidad
 │   ├── (config, db, control, entorno, extraccion, bronze, silver, gold, verificacion, pipeline)
-│   │                       # Laboratorio 1, sin cambios
+│   │                       # Laboratorio 1
 │   ├── reglas.py           # Pasos 1 y 2: matriz de reglas, severidad y línea base
-│   └── calidad.py          # Paso 3: validación de F3 con Pandera (esquema crítico y de advertencias)
-├── sql/                    # Scripts del Laboratorio 1, sin cambios
+│   ├── calidad.py          # Paso 3: validación de F3 con Pandera (esquema crítico y de advertencias)
+│   └── cuarentena.py       # Paso 4: cuarentena, registro de advertencias y reproceso
+│                           # Paso 4 también amplía pipeline.py, silver.py y entorno.py (ver abajo)
+├── sql/                    # Scripts del Laboratorio 1 +
+│   ├── 04c_silver_lecturas.sql   # Paso 4: excluye lo que la validación rechazó
+│   └── 06_cuarentena.sql         # Paso 4: zona de cuarentena y registro de advertencias
 └── evidencias/
 ```
 
 ### Por qué una copia del paquete del Laboratorio 1
 
-`laboratorio_1/` queda **congelado** como evidencia entregada: su notebook y sus cifras no deben cambiar. Este laboratorio parte de una copia exacta del paquete y de los scripts SQL, y le agrega la capa de calidad. El Laboratorio 3 partirá a su vez de esta versión, y su DAG importará el pipeline ya validado.
+`laboratorio_1/` queda **congelado** como evidencia entregada: su notebook y sus cifras no deben cambiar. Este laboratorio parte de una copia exacta del paquete y de los scripts SQL, y le agrega la capa de calidad. Los módulos del Laboratorio 1 solo se tocan donde la calidad tiene que entrar al flujo (Paso 4), y con `validar=False` el pipeline se comporta exactamente como en el Laboratorio 1. El Laboratorio 3 partirá a su vez de esta versión, y su DAG importará el pipeline ya validado.
 
 Al copiarlo se verificó que el pipeline del Laboratorio 1 da los mismos resultados desde esta carpeta: 53 962 lecturas en Bronze, 53 712 en Silver y 168 filas de lluvia en Gold.
 
@@ -42,11 +46,11 @@ Los mismos del Laboratorio 1:
 
 | Paso | Descripción (cuaderno) | Artefactos | Estado |
 |---|---|---|---|
-| 0 | Reiniciar el entorno y cargar el punto de partida (pipeline del Laboratorio 1, sin calidad) | `entorno`, `pipeline` del Laboratorio 1 | ✅ |
+| 0 | Reiniciar el entorno y cargar el punto de partida (pipeline del Laboratorio 1, sin calidad) | `pipeline.ejecutar_pipeline(validar=False)` | ✅ |
 | 1 | Matriz con al menos 8 reglas, 2 geoespaciales, a partir del contrato de la Actividad 2.2 | `reglas.REGLAS`, `reglas.matriz()`, `reglas.medir_linea_base()` | ✅ |
 | 2 | Severidad: crítica (cuarentena) o advertencia (pasa a Silver y se registra) | `reglas.impacto_criticas()` | ✅ |
 | 3 | Implementar las reglas con Pandera en modo *lazy* | `calidad.validar_lecturas()`, `calidad.contrastar_linea_base()` | ✅ |
-| 4 | Tabla `quarantine.lecturas_rechazadas` (registro original, regla, motivo, `_id_ejecucion`, fecha) | ⏳ | ⏳ |
+| 4 | Tabla `quarantine.lecturas_rechazadas` (registro original, regla, motivo, `_id_ejecucion`, fecha) | `sql/06_cuarentena.sql`, `cuarentena.py`, tarea `validar_calidad` en `pipeline.py`, exclusión en `sql/04c`, `pipeline.reprocesar_cuarentena()` | ✅ |
 | 5 | Validar las geometrías de F4 y F5 y corregir las que sea posible | ⏳ | ⏳ |
 | 6 | Indicadores por dimensión, comparación con umbrales y decisión sobre Gold | ⏳ | ⏳ |
 
@@ -54,7 +58,7 @@ Los mismos del Laboratorio 1:
 
 - [x] Matriz de reglas (`respuestas_cuaderno.md`, sección 1 · notebook, Paso 1)
 - [ ] Código de validación: Pandera ✅ (`hidrodatos/calidad.py`, notebook Paso 3) · validación geoespacial ⏳
-- [ ] Tabla de cuarentena con registros
+- [x] Tabla de cuarentena con registros (notebook, evidencias 4.1 a 4.3 y 4.8)
 - [ ] Validaciones geoespaciales
 - [ ] Reporte de calidad con la decisión sobre el lote
 
@@ -127,4 +131,40 @@ Los mismos del Laboratorio 1:
 | Tipificación de Python contra `silver.lecturas` (SQL) | 53 232 de 53 232 encontradas, 0 valores distintos (evidencia 3.6) |
 
 **Error encontrado gracias al contraste con la línea base:** la primera versión usaba un solo mapa `(columna, n.º de check) → regla` para los dos esquemas. En `lluvia_mm` el check 0 es R01 en el crítico y R11 en el de advertencias, y el segundo sobrescribía al primero: Pandera reportaba 0 fallas de R01 y 162 de R11 (lo mismo con R06 y R12 en `ts`). Las cifras por regla no coincidían con la línea base. Ahora cada esquema tiene su propio mapa.
+
+### Paso 4 · Zona de cuarentena
+
+| Destino de las 53 962 lecturas del lote | Lecturas |
+|---|---|
+| Copias exactas descartadas (R05) | 250 |
+| `quarantine.lecturas_rechazadas` | 480 |
+| `silver.lecturas` | 53 232 |
+| **Total (cuadra con Bronze)** | **53 962** |
+
+- **La tabla del curso se completa, no se reemplaza.** El script 01 del curso ya crea `quarantine.lecturas_rechazadas` con las columnas que pide el cuaderno. `sql/06_cuarentena.sql` es idempotente (`IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) y le agrega `_hash_registro`, `estacion_id`, `ts`, `ultima_ejecucion`, `veces_recibido`, `fecha_reproceso` y `reprocesado_en`. También crea `etl_control.advertencias_calidad` y amplía la vista `resumen_rechazos` con pendientes y reprocesados. Se ejecuta dentro de `entorno.preparar_base()`, porque Silver la consulta siempre.
+- **Pandera decide, Silver obedece.** Silver sigue escrito en SQL (ELT). `sql/04c` excluye los registros de Bronze que rechazó la validación de **su misma ejecución** (`ultima_ejecucion = run_id`). Si la validación no corre (`validar=False`), ningún registro tiene esa marca y Silver se comporta como en el Laboratorio 1.
+- **Nueva tarea `validar_calidad`** entre Bronze y Silver, con su fila de auditoría (leídas, válidas y rechazadas). Si el lote no cumple la estructura del contrato, se retiene completo: `silver.lecturas` se omite (`silver.cargar_silver(omitir=…)`) y la marca de F3 no se mueve. Las demás fuentes siguen.
+- **El registro original se guarda en JSONB tal como llegó a Bronze** (texto, con nulos reales), para poder reprocesarlo.
+
+**Idempotencia:**
+
+| Caso | Comportamiento |
+|---|---|
+| Reintento con el mismo `run_id` | Se deshace lo que ese `run_id` escribió en cuarentena y advertencias y se vuelve a escribir. Cuarentena, advertencias y Silver quedan idénticos (evidencia 4.7). |
+| Un registro rechazado vuelve a llegar | Índice único parcial sobre `_hash_registro` de los pendientes: no se duplica, se actualiza `ultima_ejecucion` y suma `veces_recibido`. Las 12 lecturas de 2027 quedan con `veces_recibido = 2` tras la segunda ejecución. |
+
+**Reproceso (`pipeline.reprocesar_cuarentena`):**
+- Los registros corregidos entran como un **lote nuevo de F3** y recorren el pipeline completo (Bronze → validación → Silver → Gold). Nunca se insertan directamente en Silver, así que una corrección mal hecha también se valida. La marca de agua no se mueve.
+- Los originales se marcan como reprocesados **solo si la ejecución termina bien**, y solo los que no fueron rechazados de nuevo sin cambios. Quedan en la tabla con fecha y ejecución del reproceso: trazabilidad completa.
+- **Caso real:** las 10 temperaturas centinela (R09) se corrigen a `null`, como manda el contrato de la Actividad 2.2 cuando el sensor no mide. Las 10 lecturas pasan a Silver con su lluvia y Gold recalcula solo los 8 días afectados.
+- **Caso de control:** las 12 lecturas de 2027 se reprocesan sin corrección, vuelven a rechazarse y **siguen pendientes**.
+
+**Errores de diseño corregidos durante el paso:**
+
+| Primera versión | Problema | Ajuste |
+|---|---|---|
+| El reproceso marcaba los originales como reprocesados antes de ejecutar el pipeline | Si el pipeline fallaba, los registros salían de cuarentena sin llegar a Silver | Se marcan después, y solo si la ejecución terminó bien |
+| Silver excluía todo hash pendiente en cuarentena | Un registro que vuelve sin cambios pero ya cumple (p. ej. su estación se catalogó) quedaba excluido para siempre. Y un reproceso que lo rechazaba de nuevo lo marcaba como reprocesado y se perdía | `ultima_ejecucion`: Silver excluye solo lo que rechazó su ejecución, y el reproceso no marca lo que se volvió a rechazar sin cambios |
+
+**Efecto en Gold:** cambian 92 de las 168 filas de `gold.lluvia_subcuenca_diaria` (la cifra que el Laboratorio 1 anticipó en su Paso 5). La lluvia diaria máxima baja de 380,1 a 87,2 mm; por ejemplo, SC-10 el 2026-10-29 pasa de 380,1 a 49,0 mm (evidencia 4.5).
 

@@ -3,6 +3,9 @@ pipeline · Paso 7: orquestación con manejo de errores.
 
     1. Extraer y cargar en Bronze cada fuente, cada una en su propio try/except.
        Si una falla, se registra el error y se continúa con las demás.
+    1b. (Lab. 2) Validar la calidad del lote de F3 con Pandera: los rechazados van a
+       cuarentena y Silver los excluye. Si el lote no cumple la ESTRUCTURA del contrato,
+       se retiene completo: silver.lecturas no se carga y la marca de F3 no se mueve.
     2. Silver, solo si al menos una fuente llegó a Bronze. Si falla, toda su
        transacción se revierte y Gold no se ejecuta.
     3. Gold, solo si Silver terminó bien.
@@ -18,7 +21,7 @@ provocar una falla en las pruebas) sin modificar el código del pipeline.
 """
 from datetime import datetime
 
-from . import bronze, config, control, extraccion, gold, silver
+from . import bronze, calidad, config, control, cuarentena, extraccion, gold, silver
 
 # fuente: (tarea de auditoría, extractor por defecto, fuente de marca de agua o None)
 FUENTES = {
@@ -38,18 +41,22 @@ def _error(e):
     return texto.replace(str(config.RAIZ) + "/", "")
 
 
-def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
+def ejecutar_pipeline(run_id=None, extractores=None, verbose=True, validar=True, fuentes=None):
     """Ejecuta el pipeline completo y devuelve (run_id, auditoría de la ejecución).
-    La auditoría trae en .attrs["silver"] y .attrs["gold"] el detalle por tabla."""
+    La auditoría trae en .attrs["silver"], .attrs["gold"], .attrs["calidad"] (ResultadoValidacion)
+    y .attrs["cuarentena"] el detalle de cada etapa.
+    · validar=False reproduce el pipeline del Laboratorio 1 (sin calidad): es el "antes".
+    · fuentes limita la extracción a un subconjunto (p. ej. ["F3"] en un reproceso)."""
     run_id = run_id or control.nuevo_run_id()
     extractores = extractores or {}
     log = print if verbose else (lambda *a, **k: None)
-    log(f"Ejecución {run_id}")
+    log(f"Ejecución {run_id}" + ("" if validar else " · SIN validación de calidad"))
     propuestas, fuentes_ok = {}, []
-    detalle = {"silver": None, "gold": None}
+    detalle = {"silver": None, "gold": None, "calidad": None, "cuarentena": None}
+    seleccion = {f: v for f, v in FUENTES.items() if fuentes is None or f in fuentes}
 
     # 1 · Extraer + Bronze, una fuente a la vez -------------------------------------------
-    for fuente, (tarea, por_defecto, fuente_marca) in FUENTES.items():
+    for fuente, (tarea, por_defecto, fuente_marca) in seleccion.items():
         inicio = datetime.now()
         try:
             resultado = extractores.get(fuente, por_defecto)()
@@ -64,6 +71,28 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
             control.registrar_auditoria(run_id, tarea, inicio, "failed", error=_error(e))
             log(f"  ✘ {fuente}: {_error(e)} · se continúa con las demás fuentes")
 
+    # 1b · Validar la calidad de F3 (Laboratorio 2) ----------------------------------------
+    inicio, omitir = datetime.now(), set()
+    if "F3" not in fuentes_ok:
+        control.registrar_auditoria(run_id, "validar_calidad", inicio, "skipped", error="F3 no llegó a Bronze")
+    elif not validar:
+        control.registrar_auditoria(run_id, "validar_calidad", inicio, "skipped", error="Validación desactivada")
+    else:
+        try:
+            val = detalle["calidad"] = calidad.validar_lecturas(run_id)
+            q = detalle["cuarentena"] = cuarentena.enviar_a_cuarentena(val, run_id)
+            control.registrar_auditoria(run_id, "validar_calidad", inicio, "success",
+                                        leidas=len(val.validos) + len(val.rechazados) + len(val.descartados),
+                                        escritas=len(val.validos), rechazadas=len(val.rechazados))
+            log(f"  ✔ Calidad F3: {len(val.validos)} válidas, {len(val.rechazados)} a cuarentena "
+                f"({q['nuevos_en_cuarentena']} nuevas, {q['ya_pendientes']} ya pendientes), "
+                f"{len(val.descartados)} copias descartadas, {q['advertencias']} advertencias")
+        except Exception as e:                                    # lote retenido: no pasa a Silver
+            control.registrar_auditoria(run_id, "validar_calidad", inicio, "failed", error=_error(e))
+            fuentes_ok.remove("F3")
+            omitir.add("silver.lecturas")
+            log(f"  ✘ Calidad F3: {_error(e)} · lote retenido, no pasa a Silver")
+
     # 2 · Silver ------------------------------------------------------------------------
     inicio = datetime.now()
     silver_ok = False
@@ -72,7 +101,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
         log("  – Silver omitido: ninguna fuente llegó a Bronze")
     else:
         try:
-            r = detalle["silver"] = silver.cargar_silver(run_id)
+            r = detalle["silver"] = silver.cargar_silver(run_id, omitir=omitir)
             control.registrar_auditoria(run_id, "cargar_silver", inicio, "success",
                                         leidas=int(r.filas_bronze_leidas.sum()),
                                         escritas=int((r.insertadas + r.actualizadas).sum()),
@@ -102,7 +131,7 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
             log(f"  ✘ Gold: {_error(e)}")
 
     # 4 · Marca de agua (solo con éxito de punta a punta) ----------------------------------
-    for fuente, (_, _, fuente_marca) in FUENTES.items():
+    for fuente, (_, _, fuente_marca) in seleccion.items():
         if not fuente_marca:
             continue
         inicio, tarea = datetime.now(), f"actualizar_marca_{fuente}"
@@ -111,10 +140,34 @@ def ejecutar_pipeline(run_id=None, extractores=None, verbose=True):
             control.registrar_auditoria(run_id, tarea, inicio, "success", error=None)
             log(f"  ✔ Marca de {fuente_marca} → {propuestas[fuente_marca]}")
         else:
-            motivo = "la extracción falló" if fuente not in fuentes_ok else "Silver o Gold no terminaron con éxito"
+            motivo = ("la extracción o la validación falló" if fuente not in fuentes_ok
+                      else "Silver o Gold no terminaron con éxito")
             control.registrar_auditoria(run_id, tarea, inicio, "skipped", error=f"Marca sin cambios: {motivo}")
             log(f"  – Marca de {fuente_marca} sin cambios ({motivo})")
 
     resultado = control.auditoria(run_id)
     resultado.attrs.update(detalle)          # detalle por tabla de Silver y Gold (Paso 8)
     return run_id, resultado
+
+
+def reprocesar_cuarentena(ids, corregir, motivo_correccion, verbose=True):
+    """Laboratorio 2 · Paso 4: reprocesa registros corregidos que estaban en cuarentena.
+    Los registros corregidos entran como un lote NUEVO de F3 y recorren el pipeline completo
+    (Bronze → validación → Silver → Gold), sin tocar la marca de agua. Los originales se marcan
+    como reprocesados solo si esa ejecución terminó con éxito.
+    Devuelve (run_id, auditoría, registros marcados como reprocesados)."""
+    lote, ids_leidos = cuarentena.preparar_reproceso(ids, corregir)
+    marca = control.leer_watermark("lecturas_api")
+    run_id, aud = ejecutar_pipeline(fuentes=["F3"], extractores={"F3": lambda: (lote, marca, marca)},
+                                    verbose=verbose)
+    estados = dict(zip(aud.tarea, aud.estado))
+    exito = all(estados.get(t) == "success" for t in ("validar_calidad", "cargar_silver", "construir_gold"))
+    marcados = cuarentena.marcar_reprocesados(ids_leidos, run_id, motivo_correccion) if exito else 0
+    if verbose:
+        val = aud.attrs["calidad"]
+        print(f"  {'✔' if exito else '✘'} Reproceso: {len(ids_leidos)} registros · "
+              f"{len(val.validos) if val is not None else 0} pasan a Silver · "
+              f"{len(val.rechazados) if val is not None else 0} vuelven a cuarentena · "
+              f"{marcados} originales marcados como reprocesados")
+    return run_id, aud, marcados
+

@@ -20,6 +20,8 @@ Pandera, cuarentena, validaciones geoespaciales y reporte de calidad.
     pipeline        Orquestación con manejo de errores por fuente       L1 · 7, 8
     reglas          Matriz de reglas de calidad, severidad y línea base L2 · 1, 2
     calidad         Validación de F3 con Pandera (crítica y advertencias) L2 · 3
+    cuarentena      Zona de cuarentena, advertencias y reproceso        L2 · 4
+    pipeline (L2)   + tarea validar_calidad y reprocesar_cuarentena()   L2 · 4
 
 Uso típico (desde laboratorio_2/):
     from hidrodatos import reglas
@@ -29,7 +31,11 @@ Uso típico (desde laboratorio_2/):
     from hidrodatos import calidad
     val = calidad.validar_lecturas(run_id)  # válidos, rechazados, advertencias, copias descartadas
 
+    from hidrodatos import pipeline
+    run_id, auditoria = pipeline.ejecutar_pipeline()               # con validación (por defecto)
+    run_id, auditoria = pipeline.ejecutar_pipeline(validar=False)  # como el Laboratorio 1
+
 Los scripts SQL viven en laboratorio_2/sql/ (config.SQL_DIR).
 """
 __all__ = ["config", "db", "control", "entorno", "extraccion", "bronze", "silver", "gold", "verificacion",
-           "pipeline", "reglas", "calidad"]
+           "pipeline", "reglas", "calidad", "cuarentena"]

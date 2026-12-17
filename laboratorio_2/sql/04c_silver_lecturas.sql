@@ -8,7 +8,10 @@
 --   antes de convertir. '2026-10-32 08:00' encaja en el formato y un ::timestamp directo
 --   abortaba la transacción de TODO Silver; ahora esa fila queda NULL y se descarta sola.
 -- · Deduplicación por (estacion_id, ts): elimina las 250 copias exactas
--- · Las reglas de RANGO (negativos, 999, fechas futuras, estación inexistente) son del Laboratorio 2
+-- · Laboratorio 2 · Paso 4: se EXCLUYEN los registros pendientes en quarantine.lecturas_rechazadas
+--   que rechazó la validación de ESTA ejecución (ultima_ejecucion = :run_id). Las reglas se
+--   deciden en Python (calidad.py) y Silver las respeta por _hash_registro. Si la validación no
+--   se ejecutó, ningún registro tiene esta marca y Silver se comporta igual que en el Laboratorio 1.
 WITH tipificado AS (
     SELECT UPPER(TRIM(estacion_id)) AS estacion_id,
            CASE WHEN pg_input_is_valid(ts_iso, 'timestamp') THEN ts_iso::timestamp END AS ts,   -- 2) el VALOR se valida
@@ -23,7 +26,10 @@ WITH tipificado AS (
                        THEN regexp_replace(TRIM(b.ts), '^(\d{1,2})/(\d{1,2})/(\d{4}) ', '\3-\2-\1 ')
                   END AS ts_iso                          -- 1) el FORMATO se reconoce con regex
            FROM   bronze.lecturas_api b
-           WHERE  b._id_ejecucion = :run_id) b
+           WHERE  b._id_ejecucion = :run_id
+             AND  NOT EXISTS (SELECT 1 FROM quarantine.lecturas_rechazadas q        -- Lab. 2 · Paso 4
+                              WHERE q._hash_registro = b._hash_registro AND q.ultima_ejecucion = :run_id
+                                AND NOT q.reprocesado)) b
 ), lote AS (
     SELECT DISTINCT ON (estacion_id, ts) *
     FROM   tipificado
@@ -42,4 +48,9 @@ WITH tipificado AS (
 )
 SELECT (SELECT COUNT(*) FILTER (WHERE insertada)     FROM escritas) AS insertadas,
        (SELECT COUNT(*) FILTER (WHERE NOT insertada) FROM escritas) AS actualizadas,
-       (SELECT COUNT(*) FROM tipificado WHERE ts IS NULL)           AS descartadas;
+       (SELECT COUNT(*) FROM tipificado WHERE ts IS NULL)           AS descartadas,
+       (SELECT COUNT(*) FROM bronze.lecturas_api b
+        WHERE  b._id_ejecucion = :run_id
+          AND  EXISTS (SELECT 1 FROM quarantine.lecturas_rechazadas q
+                       WHERE q._hash_registro = b._hash_registro AND q.ultima_ejecucion = :run_id
+                         AND NOT q.reprocesado)) AS en_cuarentena;
