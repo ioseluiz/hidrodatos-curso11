@@ -30,9 +30,7 @@ laboratorio_1/
 │   └── 05a, 05b_gold_*.sql         # Paso 5: productos Gold
 └── evidencias/
     ├── Diagrama_Flujo_Laboratorio_1.png   # Diagrama del pipeline implementado (al final del notebook)
-    ├── Diagrama_Flujo_Laboratorio_1.pdf   # El mismo diagrama en carta horizontal (solo en local)
     ├── diagrama_flujo_laboratorio_1.html  # Fuente editable del diagrama (SVG)
-    ├── Laboratorio_1_Notebook_Evidencia.pdf  # Notebook ejecutado completo (solo en local)
     └── qgis/                              # Mapas exportados desde QGIS
 ```
 
@@ -65,11 +63,11 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 ## Evidencias que pide el cuaderno
 
 - [x] Código en Git (paquete `hidrodatos/`, scripts `sql/` y notebook)
-- [x] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold): tabla de 4 columnas en `respuestas_cuaderno.md` · imagen `evidencias/Diagrama_Flujo_Laboratorio_1.png` (y `.pdf` tamaño carta), también incrustada al final del notebook
+- [x] Diagrama de flujo del pipeline del equipo (fuentes → Bronze → Silver → Gold): tabla de 4 columnas en `respuestas_cuaderno.md` · imagen `evidencias/Diagrama_Flujo_Laboratorio_1.png`, también incrustada al final del notebook
 - [x] Mapeo de transformaciones por capa (`respuestas_cuaderno.md`, sección 2)
 - [x] Tabla de idempotencia: 3 ejecuciones (inicial, repetida y con 10 órdenes nuevas) · Evidencia 8.5
 - [x] Simulación de errores: API con error 500, archivo inexistente, fecha inválida y caída de conexión en Silver · Evidencias 7.1 a 7.5
-- [x] Capturas de las tablas Bronze, Silver y Gold (Evidencias 3.x, 4.x y 5.x del notebook) · PDF completo del notebook, generado en local: `evidencias/Laboratorio_1_Notebook_Evidencia.pdf`
+- [x] Capturas de las tablas Bronze, Silver y Gold (Evidencias 3.x, 4.x y 5.x del notebook)
 - [x] Reflexión: desafíos de la carga incremental y la idempotencia (`respuestas_cuaderno.md`, sección 5)
 
 ## Decisiones tomadas

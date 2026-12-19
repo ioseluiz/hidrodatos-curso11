@@ -27,7 +27,6 @@ laboratorio_2/
 │   ├── 07_validaciones_geo.sql   # Paso 5: registro de hallazgos geoespaciales
 │   └── 08_reporte_calidad.sql    # Paso 6: reporte por dimensión y decisión de cada ejecución
 └── evidencias/
-    ├── Laboratorio_2_Notebook_Evidencia.pdf  # Notebook ejecutado completo (solo en local)
     ├── qgis/                     # Mapas exportados desde QGIS
     ├── Mapa_Validaciones_Geo.png # Paso 5: mapa de los hallazgos (también en el notebook)
     └── Mapa_Validaciones_Geo.svg # Fuente vectorial del mapa
@@ -70,8 +69,6 @@ Los mismos del Laboratorio 1:
 - [x] Tabla de cuarentena con registros (notebook, evidencias 4.1 a 4.3 y 4.8)
 - [x] Validaciones geoespaciales (`respuestas_cuaderno.md`, sección 2 · notebook, evidencias 5.1 a 5.6 · `evidencias/Mapa_Validaciones_Geo.png`)
 - [x] Reporte de calidad con la decisión sobre el lote (`respuestas_cuaderno.md`, secciones 4 a 6 · notebook, evidencias 6.1 a 6.6)
-
-PDF del notebook ejecutado completo (48 páginas), generado en local y no versionado: `evidencias/Laboratorio_2_Notebook_Evidencia.pdf`.
 
 ## Cómo ejecutarlo
 
