@@ -28,7 +28,16 @@ provocar una falla en las pruebas) sin modificar el código del pipeline.
 """
 from datetime import datetime
 
-from . import bronze, calidad, config, control, cuarentena, extraccion, geo, gold, reporte, silver
+from . import reporte
+from . import bronze
+from . import config
+from . import control
+from . import extraccion
+from . import gold
+from . import silver
+from . import calidad
+from . import cuarentena
+from . import geo
 
 # fuente: (tarea de auditoría, extractor por defecto, fuente de marca de agua o None)
 FUENTES = {

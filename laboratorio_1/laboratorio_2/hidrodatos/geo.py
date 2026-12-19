@@ -26,7 +26,8 @@ import shapely
 from shapely.validation import explain_validity
 from sqlalchemy import text
 
-from . import config, reglas
+from . import reglas
+from . import config
 from .db import engine, ejecutar_sql
 
 CONTENIDA = 0.99          # una parte está "dentro" de otra subcuenca si comparte el 99 % o más de su área
@@ -268,7 +269,7 @@ def mapa_svg(hallazgos, rep, est):
     caja_zoom = shapely.box(*shapely.unary_union([sc07, *descartadas]).bounds).buffer(3500)
     izq, der = _panel(bb, *PANELES["izq"]), _panel(caja_zoom.bounds, *PANELES["der"])
 
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" style="max-width:100%;height:auto" '
          f'font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
          '<defs><pattern id="trama" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
          f'<rect width="7" height="7" fill="{AQUA}" fill-opacity="0.18"/>'

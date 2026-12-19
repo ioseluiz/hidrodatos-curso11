@@ -26,6 +26,7 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 |---|---|---|---|---|
 | 1.3 · Perfilado de fuentes del caso | 1 | Formativa | `actividad_1.3_jlmunoz.ipynb` · `evidencias/` | ✅ |
 | **Laboratorio No. 1** · Construcción de un pipeline ETL/ELT multifuente | 1 | Sumativa 20 % | [`laboratorio_1/`](laboratorio_1/README.md) | ✅ |
+| **Laboratorio No. 2** · Validación y calidad de datos en el pipeline | 2 | Sumativa 20 % | [`laboratorio_2/`](laboratorio_2/README.md) | ✅ |
 
 ### Actividad 1.3 · Perfilado de fuentes
 
@@ -53,6 +54,25 @@ Pipeline en Python y SQL que extrae las 5 fuentes y las carga en Bronze, Silver 
 - **Idempotencia:** 3 ejecuciones seguidas con 61 918 → 0 → 35 registros leídos (10 insertados y 25 actualizados con el script 03), 0 duplicados.
 - **Errores:** 4 fallas provocadas y controladas (API con error 500, CSV inexistente, fecha inválida y caída real de la conexión durante Silver).
 
+### Laboratorio No. 2 · Validación y calidad de datos
+
+Agrega al pipeline del Laboratorio 1 una capa de calidad **entre Bronze y Silver**: reglas validadas con **Pandera** (lecturas F3) y **GeoPandas** (estaciones F4 y subcuencas F5), zona de cuarentena y un reporte de calidad por dimensión que decide si el lote se publica en Gold. Se construyó paso a paso (Pasos 0 a 6 del cuaderno); el detalle está en [`laboratorio_2/README.md`](laboratorio_2/README.md).
+
+| Componente | Contenido |
+|---|---|
+| `laboratorio_2/hidrodatos/` | Copia del paquete del Laboratorio 1 más `reglas`, `calidad`, `cuarentena`, `geo` y `reporte`. Con `validar=False` el pipeline se comporta igual que en el Laboratorio 1 |
+| `laboratorio_2/sql/` | Scripts del Laboratorio 1 más cuarentena (06), registro geoespacial (07) y reporte de calidad (08). Silver (04c, 04d, 04e) aplica lo que decide la validación |
+| `laboratorio_2/laboratorio_2.ipynb` | Ejecución paso a paso con todas las evidencias |
+| `laboratorio_2/respuestas_cuaderno.md` | Las tablas del cuaderno (págs. 14 a 16), la decisión sobre el lote y la reflexión |
+| `laboratorio_2/evidencias/` | Mapa de las validaciones geoespaciales (PNG y SVG) y PDF del notebook ejecutado |
+
+**Resultados principales:**
+- **Matriz de 21 reglas** (12 de F3, 5 geoespaciales, 4 de F1): 11 críticas y 10 advertencias.
+- **Pandera:** de 53 962 lecturas, 250 copias exactas se descartan, 480 van a cuarentena y 53 232 pasan a Silver, con 80 advertencias registradas. Coincide regla por regla con la línea base medida en SQL.
+- **Cuarentena:** reproceso de registros corregidos (10 temperaturas recuperadas) sin duplicar lo que llega otra vez.
+- **Geoespacial:** SC-07 reparada con `make_valid` y sin la parte que invadía SC-08. EST-040, con coordenada (0, 0), queda sin geometría. EST-038, fuera de la cuenca, y el solapamiento SC-07 × SC-11 quedan registrados para el productor.
+- **Reporte de calidad:** 5 dimensiones en verde y 2 en amarillo (integridad referencial 99,82 % y validez geoespacial 98,08 %). **Decisión: publicar con advertencia.** Con un rojo, el pipeline retiene el lote: no construye Gold ni mueve la marca de agua (probado con 6 % de lluvia nula y con F4 en otro CRS).
+
 ---
 
 ## Estructura del repositorio
@@ -69,6 +89,13 @@ curso_11/
 │   ├── sql/                         # Scripts ELT (Silver y Gold)
 │   ├── evidencias/                  # Diagrama y PDF del notebook
 │   ├── laboratorio_1.ipynb
+│   ├── respuestas_cuaderno.md
+│   └── README.md
+├── laboratorio_2/                   # Laboratorio No. 2 (ver su README)
+│   ├── hidrodatos/                  # Paquete del Laboratorio 1 + capa de calidad
+│   ├── sql/                         # Scripts ELT + cuarentena, registro geoespacial y reporte
+│   ├── evidencias/                  # Mapa geoespacial y PDF del notebook
+│   ├── laboratorio_2.ipynb
 │   ├── respuestas_cuaderno.md
 │   └── README.md
 ├── docker-hidrodatos/
@@ -170,7 +197,7 @@ engine = create_engine(os.environ["PG_URL"])
 | Variable | Uso |
 |---|---|
 | `PG_URL` | Conexión a PostgreSQL (todas las actividades) |
-| `API_URL` | API simulada de F3 (Laboratorio 1) · por defecto `http://localhost:8000` |
+| `API_URL` | API simulada de F3 (Laboratorios 1 y 2) · por defecto `http://localhost:8000` |
 | `DATOS_DIR` | Carpeta de datasets, relativa a la raíz del repositorio |
 
 ---
@@ -191,6 +218,11 @@ Abra `actividad_1.3_jlmunoz.ipynb` y use **Run All**. Las rutas de los datasets 
    ```
 2. Abra `laboratorio_1/laboratorio_1.ipynb` y use **Run All** (tarda unos 2 minutos).
 3. El notebook es **reproducible**: el Paso 0 restaura la fuente F1 y reinicia Bronze, Silver y Gold, así que cada ejecución da los mismos resultados. El Paso 7 levanta y apaga por su cuenta una segunda API en el puerto 8001 (modo `error500`).
+
+### Laboratorio No. 2
+
+1. Con la misma API de F3 encendida en el puerto 8000, abra `laboratorio_2/laboratorio_2.ipynb` y use **Run All** (unos 25 segundos).
+2. También es **reproducible**: el Paso 0 reinicia Bronze, Silver, Gold, la cuarentena y las tablas de calidad.
 
 ---
 
@@ -219,8 +251,8 @@ Conexión desde pgAdmin o DBeaver: host `localhost`, puerto `5433`, base `hidrod
 | `password authentication failed` | La contraseña de `.env` no coincide con la de `docker-hidrodatos/.env`. Si cambió la del contenedor después de crearlo, recree el volumen (`down -v`). |
 | `KeyError: 'PG_URL'` | Falta el `.env` en la raíz del repositorio. |
 | `ModuleNotFoundError` (pandas, geopandas…) | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
-| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook del laboratorio debe ejecutarse con su carpeta `laboratorio_1/` como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
-| `La API no respondió después de 3 intentos` en el Laboratorio 1 | La API simulada de F3 no está encendida en el puerto 8000. Iníciela (ver arriba) y vuelva a ejecutar. |
+| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/` o `laboratorio_2/`) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
+| `La API no respondió después de 3 intentos` en los laboratorios | La API simulada de F3 no está encendida en el puerto 8000. Iníciela (ver arriba) y vuelva a ejecutar. |
 | `KeyError: 'id_subcuenca'` | El shapefile limita los nombres de columna a 10 caracteres: la clave se llama `id_subcuen`. |
 
 ---
@@ -232,5 +264,5 @@ Por diseño (ver `.gitignore`), no se versionan:
 - Archivos `.env` con credenciales reales.
 - El entorno virtual `venv/`.
 - Presentaciones, el cuaderno de trabajo en PDF, el ZIP de recursos y las plantillas del curso.
-- El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`.
+- El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`, que el Laboratorio 2 amplía con la capa de calidad.
 - Material de actividades posteriores: catálogo v2 y muestra de la Actividad 2.1.

@@ -19,7 +19,7 @@ laboratorio_2/
 │   ├── cuarentena.py       # Paso 4: cuarentena, registro de advertencias y reproceso
 │   ├── geo.py              # Paso 5: validaciones geoespaciales de F4 y F5 (GeoPandas) y mapa
 │   └── reporte.py          # Paso 6: reporte de calidad por dimensión, semáforo y decisión sobre el lote
-│                           # Pasos 4 y 5 también amplían pipeline.py, silver.py y entorno.py (ver abajo)
+│                           # Pasos 4 a 6 también amplían pipeline.py, silver.py y entorno.py (ver abajo)
 ├── sql/                    # Scripts del Laboratorio 1 +
 │   ├── 04c_silver_lecturas.sql   # Paso 4: excluye lo que la validación rechazó
 │   ├── 04d, 04e_silver_*.sql     # Paso 5: aplican las correcciones geoespaciales registradas
@@ -27,6 +27,7 @@ laboratorio_2/
 │   ├── 07_validaciones_geo.sql   # Paso 5: registro de hallazgos geoespaciales
 │   └── 08_reporte_calidad.sql    # Paso 6: reporte por dimensión y decisión de cada ejecución
 └── evidencias/
+    ├── Laboratorio_2_Notebook_Evidencia.pdf  # Notebook ejecutado completo, con todas las evidencias
     ├── Mapa_Validaciones_Geo.png # Paso 5: mapa de los hallazgos (también en el notebook)
     └── Mapa_Validaciones_Geo.svg # Fuente vectorial del mapa
 ```
@@ -68,6 +69,12 @@ Los mismos del Laboratorio 1:
 - [x] Tabla de cuarentena con registros (notebook, evidencias 4.1 a 4.3 y 4.8)
 - [x] Validaciones geoespaciales (`respuestas_cuaderno.md`, sección 2 · notebook, evidencias 5.1 a 5.6 · `evidencias/Mapa_Validaciones_Geo.png`)
 - [x] Reporte de calidad con la decisión sobre el lote (`respuestas_cuaderno.md`, secciones 4 a 6 · notebook, evidencias 6.1 a 6.6)
+
+PDF del notebook ejecutado completo (41 páginas): `evidencias/Laboratorio_2_Notebook_Evidencia.pdf`.
+
+## Cómo ejecutarlo
+
+Con la base y la API de F3 encendidas (ver Requisitos), abra `laboratorio_2.ipynb` y use **Run All** (unos 25 segundos). El notebook es **reproducible**: el Paso 0 reinicia Bronze, Silver, Gold, la cuarentena y el registro de calidad, así que cada ejecución da los mismos resultados.
 
 ## Decisiones tomadas
 

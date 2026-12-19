@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" style="max-width:100%;height:auto" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
 <defs><pattern id="trama" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#00b894" fill-opacity="0.18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#00b894" stroke-width="2.5"/></pattern><clipPath id="clip-izq"><rect x="30" y="120" width="560" height="500"/></clipPath><clipPath id="clip-der"><rect x="610" y="120" width="560" height="500"/></clipPath></defs>
 <rect width="1200" height="680" fill="#ffffff"/>
 <text x="30" y="40" font-size="22" font-weight="600" fill="#191919">Validaciones geoespaciales de F4 y F5</text>
