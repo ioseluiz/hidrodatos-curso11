@@ -165,7 +165,7 @@ Esta sección supone que nunca ha usado PostgreSQL. Siga los pasos en orden; cad
    ```
    En Mac con procesador Intel la ruta es `/usr/local/opt/postgresql@17/bin`.
 
-En Mac, Homebrew crea como **administrador a su propio usuario del Mac**, sin contraseña.
+En Mac, Homebrew crea como **administrador a su propio usuario del Mac**, sin contraseña, y deja el servidor en modo `trust`: **acepta cualquier conexión del propio equipo sin revisar la contraseña**. Se corrige en el Paso 4b, después de crear el usuario del proyecto.
 </details>
 
 <details><summary><strong>Windows</strong></summary>
@@ -245,6 +245,31 @@ SELECT postgis_version();
 | `CREATE EXTENSION postgis;` | Activa PostGIS **en esa base**. Se hace como administrador porque un usuario normal no puede instalar extensiones |
 | `SELECT postgis_version();` | Comprueba que PostGIS quedó activo (muestra algo como `3.6 USE_GEOS=1 …`) |
 
+#### Paso 4b (Mac con Homebrew) · Exigir contraseña
+
+Homebrew deja PostgreSQL en modo `trust`. Así, cualquier programa del equipo entra como cualquier usuario, aunque escriba mal la contraseña. Para exigirla se edita `pg_hba.conf`, el archivo que decide quién puede conectarse y cómo:
+
+```bash
+psql -d postgres -Atc "SHOW hba_file"        # muestra la ruta, p. ej. /opt/homebrew/var/postgresql@17/pg_hba.conf
+cp /opt/homebrew/var/postgresql@17/pg_hba.conf /opt/homebrew/var/postgresql@17/pg_hba.conf.bak   # copia de seguridad
+```
+
+Abra el archivo con un editor y, en las líneas que **no** empiezan con `#`, cambie la última palabra:
+
+| Tipo de línea | Antes | Después | Qué significa |
+|---|---|---|---|
+| `local …` | `trust` | `peer` | Por el socket local solo entra el usuario de PostgreSQL que se llama igual que su usuario del Mac (el administrador), sin contraseña |
+| `host … 127.0.0.1/32` y `host … ::1/128` | `trust` | `scram-sha-256` | Por red (`-h localhost`, Python, QGIS) siempre se pide la contraseña |
+
+Luego recargue la configuración y compruebe:
+
+```bash
+psql -d postgres -c "SELECT pg_reload_conf();"
+psql -h localhost -U hidro -d hidrodatos -c "SELECT 1;"     # ahora pide la contraseña; una incorrecta se rechaza
+```
+
+Con esto, el administrador sigue entrando con `psql -d postgres` y el usuario `hidro` siempre se conecta con `-h localhost` y su contraseña. En Windows y Linux no hace falta este paso: sus instaladores ya exigen contraseña por red.
+
 #### Paso 5 · Crear las tablas y cargar F1 con los scripts del curso
 
 Ahora, ya como el usuario `hidro`, ejecute los scripts 01 y 02 **desde la carpeta de los scripts** (el `\copy` del 02 busca el CSV con la ruta relativa `datos/ordenes_trabajo.csv`):
@@ -258,7 +283,7 @@ psql -h localhost -U hidro -d hidrodatos -c "SELECT COUNT(*) FROM mant.ordenes_t
 ```
 
 - `-h localhost` indica el servidor, `-U hidro` el usuario, `-d hidrodatos` la base y `-f` el archivo a ejecutar. Agregue `-p <puerto>` si su servidor no usa el 5432.
-- `psql` pide la contraseña de `hidro` (en Mac con Homebrew normalmente no la pide, porque la configuración local confía en las conexiones del propio equipo).
+- `psql` pide la contraseña de `hidro`. Para no escribirla en cada comando puede definir antes `export PGPASSWORD='elija_una_clave'` en esa terminal (no la guarde en archivos del repositorio).
 - Los mensajes `NOTICE: schema … does not exist, skipping` son normales la primera vez.
 
 Es lo mismo que indica el `LEEME.md` del curso (`createdb hidrodatos` y `psql -d hidrodatos -f …`), con un usuario propio en lugar del administrador.
@@ -373,7 +398,8 @@ Agregue `-p <puerto>` si su servidor no usa el 5432 (en el equipo del autor, `-p
 | `psql: command not found` (o *no se reconoce* en Windows) | `psql` no está en el PATH. Mac: Paso 1, punto 4. Windows: agregue `C:\Program Files\PostgreSQL\17\bin` al PATH. |
 | `connection refused` / *no response* | PostgreSQL no está encendido o usa otro puerto. Revise con `pg_isready -p <puerto>` y ajuste el puerto de `PG_URL` en `.env`. |
 | `role "…" does not exist` | Entró con un usuario que no existe en PostgreSQL. Use el comando de administrador de su sistema (Paso 3). |
-| `Peer authentication failed for user "hidro"` (Linux) | Falta `-h localhost` en el comando de `psql`. |
+| `Peer authentication failed for user "hidro"` | Falta `-h localhost` en el comando de `psql`: por el socket local solo entra el administrador. |
+| `fe_sendauth: no password supplied` | La conexión exige contraseña y no se dio: escríbala cuando `psql` la pida, use `PGPASSWORD` o revise `PG_URL` en `.env`. |
 | `database "hidrodatos" does not exist` | Falta crear la base: Paso 4. |
 | `permission denied to create extension "postgis"` | La extensión se crea como administrador, no como `hidro` (Paso 4). |
 | La tabla `mant.ordenes_trabajo` no existe | Faltó ejecutar el script 01 o el 02. Ejecútelos con `psql` desde la carpeta de los scripts. |
