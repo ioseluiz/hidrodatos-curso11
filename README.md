@@ -6,6 +6,7 @@
 | **Correo** | jluis.munoz@usma.com.pa |
 | **Programa** | Diplomado Ingeniería de Datos |
 | **Curso** | Curso 11 - Procesos ETL/ELT Avanzados y Calidad de Datos |
+| **Profesor** | Ing. Samuel Díaz |
 | **Caso integrador** | HidroDatos (datos ficticios con fines didácticos) |
 
 Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL + PostGIS instalados en el equipo (probado con PostgreSQL 17 y PostGIS 3.6).
