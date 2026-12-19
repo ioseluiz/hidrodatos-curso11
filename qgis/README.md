@@ -28,10 +28,10 @@ Los mapas muestran el estado **actual** de la base. Ejecute antes el notebook cu
 
 | Composición | PNG | Notebook y celda |
 |---|---|---|
-| 1.3 · CRS de origen de F4 y F5 | `evidencias/qgis/act13_crs_original.png` | Actividad 1.3 · antes del boceto del flujo |
+| 1.3 · CRS de origen de F4 y F5 | `actividad_1.3/evidencias/qgis/act13_crs_original.png` | Actividad 1.3 · antes del boceto del flujo |
 | Lab 1 · SC-07 de Bronze a Silver | `laboratorio_1/evidencias/qgis/lab1_sc07_reparacion.png` | Laboratorio 1 · Evidencia 4.6b |
 | Lab 1 · Unión espacial | `laboratorio_1/evidencias/qgis/lab1_union_espacial.png` | Laboratorio 1 · Evidencia 4.6b |
-| Lab 2 · Hallazgos geoespaciales | `laboratorio_1/laboratorio_2/evidencias/qgis/lab2_hallazgos_geo.png` | Laboratorio 2 · después de la Evidencia 5.5 |
-| Lab 2 · Lluvia en Gold por subcuenca | `laboratorio_1/laboratorio_2/evidencias/qgis/lab2_gold_lluvia.png` | Laboratorio 2 · después de la Evidencia 4.5 |
+| Lab 2 · Hallazgos geoespaciales | `laboratorio_2/evidencias/qgis/lab2_hallazgos_geo.png` | Laboratorio 2 · después de la Evidencia 5.5 |
+| Lab 2 · Lluvia en Gold por subcuenca | `laboratorio_2/evidencias/qgis/lab2_gold_lluvia.png` | Laboratorio 2 · después de la Evidencia 4.5 |
 
 El mapa SC-07 del Laboratorio 1 aplica la misma transformación de `sql/04e` sobre `bronze.subcuencas`, así que muestra la reparación del Laboratorio 1 aunque Silver ya tenga la corrección del Laboratorio 2.

@@ -24,7 +24,7 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 
 | Actividad | Sesión | Tipo | Carpeta o archivo | Estado |
 |---|---|---|---|---|
-| 1.3 · Perfilado de fuentes del caso | 1 | Formativa | `actividad_1.3_jlmunoz.ipynb` · `evidencias/` | ✅ |
+| 1.3 · Perfilado de fuentes del caso | 1 | Formativa | [`actividad_1.3/`](actividad_1.3/) | ✅ |
 | **Laboratorio No. 1** · Construcción de un pipeline ETL/ELT multifuente | 1 | Sumativa 20 % | [`laboratorio_1/`](laboratorio_1/README.md) | ✅ |
 | **Laboratorio No. 2** · Validación y calidad de datos en el pipeline | 2 | Sumativa 20 % | [`laboratorio_2/`](laboratorio_2/README.md) | ✅ |
 
@@ -32,7 +32,7 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 
 Notebook que perfila las cinco fuentes: filas, clave, nulos, duplicados y, para las fuentes geoespaciales, CRS y validez de las geometrías. Con ese perfil se decide el patrón de carga y el destino en Bronze.
 
-**Evidencias** en `evidencias/`:
+Notebook: `actividad_1.3/actividad_1.3_jlmunoz.ipynb`. **Evidencias** en `actividad_1.3/evidencias/`:
 - `Actividad_1.3_Notebook_Evidencia.pdf`: el notebook ejecutado.
 - `Boceto_Flujo_HidroDatos.png` / `.pdf`: el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
 
@@ -82,8 +82,9 @@ curso_11/
 ├── README.md                        # Este archivo: guía general del curso
 ├── requirements.txt                 # Dependencias de Python (versiones fijas)
 ├── .env.ejemplo                     # Plantilla de conexión → copiar a .env
-├── actividad_1.3_jlmunoz.ipynb      # Actividad 1.3
-├── evidencias/                      # Evidencias de la Actividad 1.3
+├── actividad_1.3/                   # Actividad 1.3
+│   ├── actividad_1.3_jlmunoz.ipynb
+│   └── evidencias/                  # PDF del notebook, boceto del flujo y mapa QGIS
 ├── laboratorio_1/                   # Laboratorio No. 1 (ver su README)
 │   ├── hidrodatos/                  # Paquete del pipeline
 │   ├── sql/                         # Scripts ELT (Silver y Gold)
@@ -208,7 +209,7 @@ En VS Code: **File → Open Folder** sobre la **raíz del repositorio** (no abra
 
 ### Actividad 1.3
 
-Abra `actividad_1.3_jlmunoz.ipynb` y use **Run All**. Las rutas de los datasets son relativas a la raíz del repositorio.
+Abra `actividad_1.3/actividad_1.3_jlmunoz.ipynb` y use **Run All**. El notebook ubica la raíz del repositorio por su cuenta para leer el `.env` y los datasets.
 
 ### Laboratorio No. 1
 
@@ -251,7 +252,7 @@ Conexión desde pgAdmin o DBeaver: host `localhost`, puerto `5433`, base `hidrod
 | `password authentication failed` | La contraseña de `.env` no coincide con la de `docker-hidrodatos/.env`. Si cambió la del contenedor después de crearlo, recree el volumen (`down -v`). |
 | `KeyError: 'PG_URL'` | Falta el `.env` en la raíz del repositorio. |
 | `ModuleNotFoundError` (pandas, geopandas…) | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
-| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/` o `laboratorio_2/`) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
+| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/` o `laboratorio_2/`, ambas en la raíz del repositorio) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
 | `La API no respondió después de 3 intentos` en los laboratorios | La API simulada de F3 no está encendida en el puerto 8000. Iníciela (ver arriba) y vuelva a ejecutar. |
 | `KeyError: 'id_subcuenca'` | El shapefile limita los nombres de columna a 10 caracteres: la clave se llama `id_subcuen`. |
 

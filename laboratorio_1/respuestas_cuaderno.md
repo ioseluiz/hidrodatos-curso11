@@ -44,7 +44,7 @@ Cada valor sale de la ejecución real de `laboratorio_1.ipynb`; la columna **Res
 | Productos Gold | Paso 5 (tabla de construcción) y Evidencias 5.1 a 5.4 |
 | Idempotencia y manejo de errores | Evidencias 6.1 a 6.7, 7.0 a 7.5 y 8.1 a 8.5 |
 
-Versión gráfica: el boceto de la Actividad 1.3 (`../evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
+Versión gráfica: el boceto de la Actividad 1.3 (`../actividad_1.3/evidencias/Boceto_Flujo_HidroDatos.png`) se actualizará al terminar el Paso 5 con lo que realmente se implementó.
 
 ---
 

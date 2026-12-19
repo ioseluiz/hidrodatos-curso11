@@ -7,7 +7,7 @@ carpeta de evidencias del notebook que la usa:
 
     Composición                       PNG                                                   Notebook
     ────────────────────────────────  ────────────────────────────────────────────────────  ─────────────────
-    1.3 · CRS de origen               evidencias/qgis/act13_crs_original.png                Actividad 1.3
+    1.3 · CRS de origen               actividad_1.3/evidencias/qgis/act13_crs_original.png  Actividad 1.3
     Lab 1 · SC-07 Bronze → Silver     laboratorio_1/evidencias/qgis/lab1_sc07_reparacion.png Laboratorio 1 (4.6)
     Lab 1 · Unión espacial            laboratorio_1/evidencias/qgis/lab1_union_espacial.png  Laboratorio 1 (4.6)
     Lab 2 · Hallazgos G01–G05         laboratorio_2/evidencias/qgis/lab2_hallazgos_geo.png   Laboratorio 2 (5.5)
@@ -50,9 +50,9 @@ from qgis.PyQt.QtGui import QColor, QFont  # noqa: E402
 RAIZ = Path(__file__).resolve().parent.parent
 PROYECTO = RAIZ / "qgis" / "hidrodatos.qgs"
 SALIDA = {
-    "act13": RAIZ / "evidencias" / "qgis",
+    "act13": RAIZ / "actividad_1.3" / "evidencias" / "qgis",
     "lab1": RAIZ / "laboratorio_1" / "evidencias" / "qgis",
-    "lab2": RAIZ / "laboratorio_1" / "laboratorio_2" / "evidencias" / "qgis",
+    "lab2": RAIZ / "laboratorio_2" / "evidencias" / "qgis",
 }
 UTM = QgsCoordinateReferenceSystem("EPSG:32617")
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
