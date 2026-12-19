@@ -43,9 +43,6 @@
 # 5d) Proyecto QGIS con las capas geoespaciales y el script que exporta los mapas
 !/qgis/
 
-# 5e) Guía paso a paso de la Actividad 1.3 y los Laboratorios 1 y 2
-!/Guia_paso_a_paso_Actividad_1.3_y_Laboratorios_1_y_2.pdf
-
 # 6) Nunca subir, esté donde esté (estas reglas van al final para ganar)
 .env
 venv/
@@ -54,15 +51,11 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 .DS_Store
+#    Guías y evidencias en PDF: solo en local (este es un repositorio de código)
 *.pdf
 *.pptx
 *.zip
 *.xlsx
 
-# 7) Excepción: los PDF de evidencias sí se suben (va después de *.pdf para ganar)
-!/actividad_1.3/evidencias/*.pdf
-!/laboratorio_1/evidencias/*.pdf
-!/laboratorio_2/evidencias/*.pdf
-!/Guia_paso_a_paso_Actividad_1.3_y_Laboratorios_1_y_2.pdf
-#    Estilos que QGIS guarda junto al proyecto (va después de *.zip para ganar)
+# 7) Excepción: estilos que QGIS guarda junto al proyecto (va después de *.zip para ganar)
 !/qgis/hidrodatos_attachments.zip
