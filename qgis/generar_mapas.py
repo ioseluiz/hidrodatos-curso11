@@ -14,7 +14,7 @@ carpeta de evidencias del notebook que la usa:
     Lab 2 · Lluvia Gold por subcuenca laboratorio_2/evidencias/qgis/lab2_gold_lluvia.png     Laboratorio 2 (4.5)
 
 Se ejecuta con el Python que trae QGIS (no con el venv del curso), desde la raíz
-del repositorio y con el contenedor hidrodatos-db encendido:
+del repositorio y con el PostgreSQL local encendido:
 
     /Applications/QGIS.app/Contents/MacOS/python qgis/generar_mapas.py
 
@@ -92,7 +92,7 @@ def capa(nombre, *, tabla=None, sql=None, geom="geom", clave=None, filtro="", sr
         uri.setWkbType(tipo)
     lyr = QgsVectorLayer(uri.uri(False), nombre, "postgres")
     if not lyr.isValid():
-        raise RuntimeError(f"No se pudo abrir la capa «{nombre}». ¿Está encendido hidrodatos-db?")
+        raise RuntimeError(f"No se pudo abrir la capa «{nombre}». ¿Está encendido PostgreSQL (pg_isready) y es correcto PG_URL en .env?")
     return lyr
 
 

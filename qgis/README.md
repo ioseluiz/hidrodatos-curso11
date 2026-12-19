@@ -4,15 +4,15 @@ Capas geoespaciales del caso en QGIS y capturas para los notebooks.
 
 | Archivo | Contenido |
 |---|---|
-| `hidrodatos.qgs` | Proyecto QGIS conectado a PostGIS (`hidrodatos-db`), con las capas ya simbolizadas y 5 composiciones de impresión |
+| `hidrodatos.qgs` | Proyecto QGIS conectado a la base `hidrodatos` del PostgreSQL local, con las capas ya simbolizadas y 5 composiciones de impresión |
 | `generar_mapas.py` | Crea el proyecto y exporta cada composición a PNG |
 | `hidrodatos_attachments.zip` | Estilos que QGIS guarda junto al proyecto |
 
 ## Abrir el proyecto
 
-1. Encienda la base: `cd docker-hidrodatos && docker compose up -d`.
+1. Encienda PostgreSQL: `brew services start postgresql@17` (compruebe con `pg_isready -p 5434`).
 2. Abra `qgis/hidrodatos.qgs` en QGIS.
-3. QGIS pedirá usuario y contraseña de la conexión: usuario `hidro` y la contraseña de `docker-hidrodatos/.env`. Marque **Guardar** para que no la vuelva a pedir. El proyecto no guarda la contraseña, para no subirla a Git.
+3. La conexión es la de `PG_URL` en el `.env` (host `localhost`, puerto `5434`, base `hidrodatos`). Si su PostgreSQL pide contraseña, QGIS la pedirá al abrir: marque **Guardar**. El proyecto nunca guarda la contraseña, para no subirla a Git.
 
 Cada grupo del panel de capas corresponde a un mapa. Las composiciones están en **Proyecto → Composiciones**.
 

@@ -8,7 +8,7 @@
 | **Curso** | Curso 11 - Procesos ETL/ELT Avanzados y Calidad de Datos |
 | **Caso integrador** | HidroDatos (datos ficticios con fines didácticos) |
 
-Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL 17 + PostGIS 3.5.
+Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL + PostGIS instalados en el equipo (probado con PostgreSQL 17 y PostGIS 3.6).
 
 | ID | Fuente | Formato | Patrón de carga |
 |---|---|---|---|
@@ -99,10 +99,7 @@ curso_11/
 │   ├── laboratorio_2.ipynb
 │   ├── respuestas_cuaderno.md
 │   └── README.md
-├── docker-hidrodatos/
-│   ├── docker-compose.yml           # PostgreSQL 17 + PostGIS 3.5
-│   ├── .env.ejemplo                 # Plantilla de credenciales → copiar a .env
-│   └── initdb/10_cargar_hidrodatos.sh   # Ejecuta los scripts 01 y 02 al crear la base
+├── qgis/                            # Proyecto QGIS y script que exporta los mapas
 └── Recursos-Cuaderno-de-trabajo/    # Material del curso que usan las actividades
     ├── 01-Datasets/
     │   ├── F1_ordenes_trabajo/LEEME.txt
@@ -123,47 +120,161 @@ curso_11/
 
 ## Requisitos
 
-- **Docker Desktop** (incluye `docker compose`)
+- **PostgreSQL 14 o superior con la extensión PostGIS** y su cliente de consola **`psql`** (probado con PostgreSQL 17.12 + PostGIS 3.6). La sección siguiente explica cómo instalarlos desde cero.
 - **Python 3.10 o superior** (probado con 3.12)
 - **VS Code** con las extensiones *Python* y *Jupyter*, o JupyterLab
+- **QGIS** (opcional, para ver las capas geoespaciales)
 
 ---
 
 ## Puesta en marcha (común a todas las actividades)
 
-### 1. Base de datos PostgreSQL/PostGIS (fuente F1)
+### 1. Base de datos PostgreSQL/PostGIS desde cero (fuente F1)
+
+Esta sección supone que nunca ha usado PostgreSQL. Siga los pasos en orden; cada uno termina con una forma de comprobar que salió bien.
+
+**Conceptos básicos**
+
+| Término | Qué es |
+|---|---|
+| **PostgreSQL** | El motor de base de datos. Corre en su equipo como un **servidor**: un programa que queda encendido en segundo plano esperando conexiones. |
+| **PostGIS** | Una **extensión** de PostgreSQL que agrega tipos y funciones geoespaciales (puntos, polígonos, sistemas de coordenadas). La necesitan F4 y F5. |
+| **`psql`** | El **cliente de consola**: el programa con el que usted se conecta al servidor desde la terminal para escribir SQL o ejecutar scripts. |
+| **Puerto** | El "número de puerta" por el que el servidor escucha. El de PostgreSQL es **5432** por defecto. |
+| **Usuario (rol)** | Cuenta con la que se entra al servidor. Hay un usuario **administrador** (puede todo) y conviene crear uno propio para el proyecto. |
+| **Base de datos** | Un contenedor de esquemas y tablas dentro del servidor. El proyecto usa una llamada **`hidrodatos`**. |
+| **Esquema** | Una carpeta dentro de la base: `mant`, `bronze`, `silver`, `gold`, `etl_control` y `quarantine`. |
+
+#### Paso 1 · Instalar PostgreSQL y PostGIS
+
+<details open><summary><strong>Mac (con Homebrew)</strong></summary>
+
+1. Si no tiene Homebrew, instálelo con el comando que aparece en [brew.sh](https://brew.sh) y siga las instrucciones que muestra al terminar.
+2. Instale PostgreSQL 17 y PostGIS:
+   ```bash
+   brew install postgresql@17 postgis
+   ```
+3. Encienda el servidor y déjelo configurado para que arranque solo al prender el equipo:
+   ```bash
+   brew services start postgresql@17
+   ```
+4. Homebrew no agrega `psql` al PATH para las versiones con número. Agréguelo y recargue la terminal:
+   ```bash
+   echo 'export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+   En Mac con procesador Intel la ruta es `/usr/local/opt/postgresql@17/bin`.
+
+En Mac, Homebrew crea como **administrador a su propio usuario del Mac**, sin contraseña.
+</details>
+
+<details><summary><strong>Windows</strong></summary>
+
+1. Descargue el instalador de [postgresql.org/download/windows](https://www.postgresql.org/download/windows/) (botón *Download the installer*, versión 17).
+2. Durante la instalación:
+   - Deje marcados todos los componentes, incluido **Stack Builder**.
+   - Escriba una **contraseña para el usuario `postgres`** (el administrador) y anótela: la necesitará después.
+   - Deje el puerto **5432**.
+3. Al terminar se abre **Stack Builder**: elija su servidor, abra *Spatial Extensions* y marque **PostGIS** para instalarlo.
+4. Para usar `psql` desde PowerShell, agregue `C:\Program Files\PostgreSQL\17\bin` a la variable de entorno PATH (o use **SQL Shell (psql)** del menú Inicio).
+
+El servidor queda instalado como servicio de Windows y arranca solo.
+</details>
+
+<details><summary><strong>Linux (Ubuntu/Debian)</strong></summary>
 
 ```bash
-cd docker-hidrodatos
-cp .env.ejemplo .env          # opcional: cambie la contraseña
-docker compose up -d
+sudo apt update
+sudo apt install postgresql postgresql-contrib postgis
+sudo systemctl enable --now postgresql
 ```
 
-Al arrancar **por primera vez**, el contenedor ejecuta automáticamente:
+En Linux el administrador es el usuario del sistema **`postgres`**.
+</details>
 
-1. `01_crear_base_hidrodatos.sql`: crea la extensión PostGIS, los esquemas y las tablas.
-2. `02_cargar_ordenes_trabajo.sql`: carga las 61 918 órdenes de trabajo y deja la marca de agua en `1900-01-01`.
-
-Espere a que el estado sea `healthy` (unos 15 a 30 segundos) y verifique:
+#### Paso 2 · Comprobar que el servidor está encendido
 
 ```bash
-docker ps --filter name=hidrodatos-db
-docker exec hidrodatos-db psql -U hidro -d hidrodatos -c "SELECT COUNT(*) FROM mant.ordenes_trabajo;"
+psql --version          # debe mostrar la versión, p. ej. psql (PostgreSQL) 17.x
+pg_isready              # debe responder: localhost:5432 - accepting connections
+```
+
+Si `pg_isready` dice *no response*, el servidor está apagado: enciéndalo (`brew services start postgresql@17` en Mac, *Servicios* de Windows, `sudo systemctl start postgresql` en Linux).
+
+> **Si tiene más de un PostgreSQL instalado**, cada uno usa un puerto distinto y hay que indicarlo con `-p`. En el equipo donde se desarrolló este repositorio, PostgreSQL 17 (el que tiene PostGIS) escucha en el **5434**, porque el 5432 lo usa un PostgreSQL 14 sin PostGIS: allí todos los comandos llevan `-p 5434` (o se ejecuta antes `export PGPORT=5434`).
+
+#### Paso 3 · Entrar a PostgreSQL como administrador
+
+| Sistema | Comando |
+|---|---|
+| Mac (Homebrew) | `psql -d postgres` |
+| Windows | `psql -U postgres` (pide la contraseña que eligió al instalar) |
+| Linux | `sudo -u postgres psql` |
+
+Si entra, verá el indicador `postgres=#`. Comandos útiles dentro de `psql` (no llevan `;`):
+
+| Comando | Qué hace |
+|---|---|
+| `\l` | Lista las bases de datos |
+| `\du` | Lista los usuarios |
+| `\c hidrodatos` | Se conecta a otra base |
+| `\dn` | Lista los esquemas de la base actual |
+| `\dt silver.*` | Lista las tablas de un esquema |
+| `\q` | Sale de `psql` |
+
+Las sentencias SQL, en cambio, **terminan siempre en `;`**. Si olvida el `;`, `psql` espera más texto (el indicador cambia a `postgres-#`): escriba `;` y Enter.
+
+#### Paso 4 · Crear el usuario y la base del proyecto
+
+Todavía como administrador (indicador `postgres=#`), copie y ejecute estas líneas. Cambie `elija_una_clave` por una contraseña propia, usando solo letras, números y `_`:
+
+```sql
+CREATE ROLE hidro WITH LOGIN PASSWORD 'elija_una_clave';
+CREATE DATABASE hidrodatos OWNER hidro;
+\c hidrodatos
+CREATE EXTENSION postgis;
+SELECT postgis_version();
+\q
+```
+
+| Línea | Para qué |
+|---|---|
+| `CREATE ROLE hidro …` | Crea el usuario del proyecto. `LOGIN` le permite conectarse. No es administrador: solo puede tocar lo suyo |
+| `CREATE DATABASE hidrodatos OWNER hidro;` | Crea la base y la deja a nombre de `hidro`, así puede crear esquemas y tablas en ella |
+| `\c hidrodatos` | Entra a la base recién creada |
+| `CREATE EXTENSION postgis;` | Activa PostGIS **en esa base**. Se hace como administrador porque un usuario normal no puede instalar extensiones |
+| `SELECT postgis_version();` | Comprueba que PostGIS quedó activo (muestra algo como `3.6 USE_GEOS=1 …`) |
+
+#### Paso 5 · Crear las tablas y cargar F1 con los scripts del curso
+
+Ahora, ya como el usuario `hidro`, ejecute los scripts 01 y 02 **desde la carpeta de los scripts** (el `\copy` del 02 busca el CSV con la ruta relativa `datos/ordenes_trabajo.csv`):
+
+```bash
+cd "Recursos-Cuaderno-de-trabajo/02 Base de datos"
+psql -h localhost -U hidro -d hidrodatos -f 01_crear_base_hidrodatos.sql
+psql -h localhost -U hidro -d hidrodatos -f 02_cargar_ordenes_trabajo.sql
+psql -h localhost -U hidro -d hidrodatos -c "SELECT COUNT(*) FROM mant.ordenes_trabajo;"
 # Resultado esperado: 61918
 ```
 
-**Decisiones de diseño del contenedor**
+- `-h localhost` indica el servidor, `-U hidro` el usuario, `-d hidrodatos` la base y `-f` el archivo a ejecutar. Agregue `-p <puerto>` si su servidor no usa el 5432.
+- `psql` pide la contraseña de `hidro` (en Mac con Homebrew normalmente no la pide, porque la configuración local confía en las conexiones del propio equipo).
+- Los mensajes `NOTICE: schema … does not exist, skipping` son normales la primera vez.
 
-| Decisión | Motivo |
+Es lo mismo que indica el `LEEME.md` del curso (`createdb hidrodatos` y `psql -d hidrodatos -f …`), con un usuario propio en lugar del administrador.
+
+| Script | Para qué |
 |---|---|
-| Imagen `imresamu/postgis:17-3.5` | Es multiarquitectura y corre nativa en Mac con Apple Silicon (arm64). La oficial `postgis/postgis` solo publica imágenes amd64 y correría emulada. En Intel/Windows/Linux funciona igual. |
-| Puerto **5433** en el equipo | Evita el conflicto con un PostgreSQL local instalado en el 5432. Se cambia con `HOST_PORT` en `docker-hidrodatos/.env`. |
-| Scripts montados en solo lectura (`/scripts:ro`) | Se usan los scripts originales del curso sin copiarlos ni modificarlos. |
-| `cd /scripts` antes de ejecutar el 02 | El `\copy` del script 02 usa la ruta relativa `datos/ordenes_trabajo.csv`. |
-| Volumen `hidrodatos_data` | Los datos se conservan al detener o reiniciar el contenedor. |
-| `healthcheck` con `pg_isready` | Permite saber cuándo la base está lista para recibir conexiones. |
+| `01_crear_base_hidrodatos.sql` | Crea los esquemas `mant`, `bronze`, `silver`, `gold`, `etl_control` y `quarantine` y sus tablas. Se puede volver a ejecutar (borra y recrea) |
+| `02_cargar_ordenes_trabajo.sql` | Carga F1 en `mant.ordenes_trabajo` con `\copy` y deja la marca de agua en `1900-01-01` |
+| `03_simular_cambios_incrementales.sql` | Agrega 10 órdenes y modifica 25. Lo ejecuta el Laboratorio 1 (Paso 8) |
+| `04_reiniciar_entorno.sql` | Vacía Bronze, Silver, Gold, cuarentena y auditoría. Lo ejecuta el Paso 0 de cada laboratorio |
 
-> No hay `Dockerfile` propio: se usa la imagen tal cual y `docker-compose.yml` solo la configura (variables, puerto, volúmenes, script de inicio). No hace falta construir una imagen.
+Los laboratorios ejecutan los scripts 03 y 04 por su cuenta desde Python; no hace falta correrlos a mano.
+
+#### Paso 6 (opcional) · Ver la base con un programa gráfico
+
+pgAdmin (se instala con PostgreSQL en Windows), DBeaver o QGIS se conectan con los mismos datos: host `localhost`, puerto `5432` (o el suyo), base `hidrodatos`, usuario `hidro` y su contraseña.
 
 ### 2. Entorno de Python
 
@@ -184,7 +295,20 @@ python -m ipykernel install --user --name hidrodatos-curso11 --display-name "Pyt
 cp .env.ejemplo .env
 ```
 
-La contraseña de `PG_URL` debe coincidir con `POSTGRES_PASSWORD` de `docker-hidrodatos/.env`. El código lee la conexión del `.env`, sin escribir credenciales:
+Abra `.env` y ponga en `PG_URL` la contraseña de `hidro` que eligió en el Paso 4 (y el puerto, si no es 5432):
+
+```
+PG_URL=postgresql+psycopg2://hidro:elija_una_clave@localhost:5432/hidrodatos
+```
+
+| Parte | Significado |
+|---|---|
+| `postgresql+psycopg2://` | Motor (PostgreSQL) y controlador de Python (psycopg2) |
+| `hidro:elija_una_clave` | Usuario y contraseña |
+| `@localhost:5432` | Servidor y puerto |
+| `/hidrodatos` | Base de datos |
+
+El `.env` no se sube a Git. El código lee la conexión de ahí, sin escribir credenciales:
 
 ```python
 import os
@@ -227,19 +351,18 @@ Abra `actividad_1.3/actividad_1.3_jlmunoz.ipynb` y use **Run All**. El notebook 
 
 ---
 
-## Comandos útiles del contenedor
+## Comandos útiles de PostgreSQL
 
-Ejecutar desde `docker-hidrodatos/`:
+Agregue `-p <puerto>` si su servidor no usa el 5432 (en el equipo del autor, `-p 5434`).
 
 | Acción | Comando |
 |---|---|
-| Iniciar | `docker compose up -d` |
-| Detener (conserva los datos) | `docker compose stop` |
-| Ver logs | `docker logs hidrodatos-db` |
-| Consola SQL | `docker exec -it hidrodatos-db psql -U hidro -d hidrodatos` |
-| Borrar todo y recargar desde cero | `docker compose down -v && docker compose up -d` |
-
-Conexión desde pgAdmin o DBeaver: host `localhost`, puerto `5433`, base `hidrodatos`, usuario `hidro`, y la contraseña definida en `docker-hidrodatos/.env`.
+| Encender / apagar el servidor | Mac: `brew services start postgresql@17` / `brew services stop postgresql@17` · Linux: `sudo systemctl start postgresql` / `stop` · Windows: app *Servicios* |
+| ¿Está encendido? | `pg_isready` |
+| Consola SQL en la base del proyecto | `psql -h localhost -U hidro -d hidrodatos` |
+| Reiniciar Bronze, Silver y Gold | `psql -h localhost -U hidro -d hidrodatos -f "Recursos-Cuaderno-de-trabajo/02 Base de datos/04_reiniciar_entorno.sql"` |
+| Cambiar la contraseña de `hidro` | Como administrador: `ALTER ROLE hidro WITH PASSWORD 'nueva_clave';` (y actualizar `.env`) |
+| Borrar todo y empezar de cero | Como administrador: `DROP DATABASE hidrodatos;` y repetir los Pasos 4 y 5 |
 
 ---
 
@@ -247,9 +370,16 @@ Conexión desde pgAdmin o DBeaver: host `localhost`, puerto `5433`, base `hidrod
 
 | Síntoma | Causa y solución |
 |---|---|
-| `port is already allocated` | Otro servicio usa el puerto. Cambie `HOST_PORT` en `docker-hidrodatos/.env` y el puerto de `PG_URL` en `.env`. |
-| La tabla `mant.ordenes_trabajo` no existe | Los scripts de inicio solo corren con el volumen vacío. Ejecute `docker compose down -v && docker compose up -d`. |
-| `password authentication failed` | La contraseña de `.env` no coincide con la de `docker-hidrodatos/.env`. Si cambió la del contenedor después de crearlo, recree el volumen (`down -v`). |
+| `psql: command not found` (o *no se reconoce* en Windows) | `psql` no está en el PATH. Mac: Paso 1, punto 4. Windows: agregue `C:\Program Files\PostgreSQL\17\bin` al PATH. |
+| `connection refused` / *no response* | PostgreSQL no está encendido o usa otro puerto. Revise con `pg_isready -p <puerto>` y ajuste el puerto de `PG_URL` en `.env`. |
+| `role "…" does not exist` | Entró con un usuario que no existe en PostgreSQL. Use el comando de administrador de su sistema (Paso 3). |
+| `Peer authentication failed for user "hidro"` (Linux) | Falta `-h localhost` en el comando de `psql`. |
+| `database "hidrodatos" does not exist` | Falta crear la base: Paso 4. |
+| `permission denied to create extension "postgis"` | La extensión se crea como administrador, no como `hidro` (Paso 4). |
+| La tabla `mant.ordenes_trabajo` no existe | Faltó ejecutar el script 01 o el 02. Ejecútelos con `psql` desde la carpeta de los scripts. |
+| `could not open extension control file ... postgis` | El PostgreSQL al que se conecta no tiene PostGIS. Instálelo (Paso 1) o conéctese al que sí lo tiene (revise el puerto). |
+| `No such file or directory` al ejecutar el script 02 | `psql` no se ejecutó desde `Recursos-Cuaderno-de-trabajo/02 Base de datos`: el `\copy` busca `datos/ordenes_trabajo.csv` ahí. |
+| `password authentication failed` | El usuario o la contraseña de `PG_URL` no coinciden con los de su PostgreSQL local. |
 | `KeyError: 'PG_URL'` | Falta el `.env` en la raíz del repositorio. |
 | `ModuleNotFoundError` (pandas, geopandas…) | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
 | `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/` o `laboratorio_2/`, ambas en la raíz del repositorio) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |

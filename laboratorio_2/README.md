@@ -42,7 +42,7 @@ Al copiarlo se verificó que el pipeline del Laboratorio 1 da los mismos resulta
 
 Los mismos del Laboratorio 1:
 
-1. Contenedor de la base encendido: `cd docker-hidrodatos && docker compose up -d`.
+1. PostgreSQL local con PostGIS encendido y la base `hidrodatos` creada con `psql` (scripts 01 y 02 del curso; ver el README de la raíz).
 2. `.env` en la raíz del repositorio (copiado de `.env.ejemplo`).
 3. Venv con `requirements.txt` instalado (incluye `pandera` y `geopandas`) y el kernel **"Python (venv curso_11 HidroDatos)"** seleccionado.
 4. La API simulada de F3:

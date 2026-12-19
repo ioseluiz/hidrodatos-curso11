@@ -39,7 +39,7 @@ El paquete `hidrodatos/` se construye sobre el código base del curso (`Recursos
 
 ## Requisitos
 
-1. Contenedor de la base encendido: `cd docker-hidrodatos && docker compose up -d` (ver el README de la raíz).
+1. PostgreSQL local con PostGIS encendido y la base `hidrodatos` creada con `psql` (scripts 01 y 02 del curso; ver el README de la raíz).
 2. `.env` en la raíz del repositorio (copiado de `.env.ejemplo`).
 3. Venv con `requirements.txt` instalado y el kernel **"Python (venv curso_11 HidroDatos)"** seleccionado.
 4. A partir del Paso 2, la API simulada de F3:
