@@ -4,6 +4,89 @@
 
 Reglas de calidad y validación (esquema, nulos, duplicados, rangos, integridad referencial y geometrías) **entre Bronze y Silver**, con zona de cuarentena para los registros rechazados y reporte de calidad del lote.
 
+## Guía paso a paso
+
+Esta sección es para quien abre el laboratorio por primera vez. El detalle técnico de cada decisión está más abajo, en **Decisiones tomadas**.
+
+### Qué agrega este laboratorio
+
+El Laboratorio 1 carga todo lo que llega. Este laboratorio pone un **control de calidad entre Bronze y Silver**:
+
+| Concepto | Qué es | En este laboratorio |
+|---|---|---|
+| **Regla de calidad** | Una condición que el dato debe cumplir | «La lluvia no puede ser negativa», «la estación debe existir en F4» |
+| **Severidad** | Qué pasa si se incumple | **Crítica**: el registro no entra a Silver. **Advertencia**: entra, pero se registra |
+| **Pandera** | Librería de Python que valida un DataFrame contra un esquema de reglas | Valida las 53 962 lecturas de F3 de una vez y lista todos los incumplimientos |
+| **Cuarentena** | Tabla donde quedan los registros rechazados, con la regla y el motivo | `quarantine.lecturas_rechazadas` |
+| **Reporte de calidad** | Indicadores por dimensión comparados con umbrales | Decide si el lote se publica en Gold, se publica con advertencia o se retiene |
+
+### Antes de empezar
+
+1. Haga una sola vez la **Puesta en marcha** del [README principal](../README.md#puesta-en-marcha-común-a-todas-las-actividades).
+2. Conviene haber hecho el [Laboratorio 1](../laboratorio_1/README.md): este laboratorio parte de su pipeline.
+
+### Paso 1 · Encender lo que necesita el notebook
+
+1. PostgreSQL: `pg_isready -h localhost`.
+2. La API simulada de F3 en una terminal aparte, desde la raíz del repositorio (si ya la tiene encendida del Laboratorio 1, sirve la misma):
+   ```bash
+   venv/bin/python Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py --puerto 8000
+   ```
+
+### Paso 2 · Abrir el notebook
+
+1. VS Code: **File → Open Folder** → la raíz del repositorio (`curso_11`).
+2. Abra `laboratorio_2/laboratorio_2.ipynb` y elija el kernel **Python (venv curso_11 HidroDatos)**.
+
+### Paso 3 · Ejecutar el notebook paso a paso
+
+La primera vez, ejecute un paso a la vez y lea los textos entre celdas. Después puede usar **Run All** (unos 25 segundos).
+
+| Paso del notebook | Qué hace | Qué debe ver |
+|---|---|---|
+| 0 · Punto de partida | Reinicia todo y ejecuta el pipeline del Laboratorio 1 **sin** calidad | Evidencia 0.1: lo que llega a Gold cuando nadie valida (días con más de 350 mm por lecturas imposibles de 999, 512 y 350 mm en 15 minutos) |
+| 1 · Matriz de reglas | Define 21 reglas (12 de F3, 5 geoespaciales y 4 de F1) y mide cuántos registros incumple cada una | Evidencia 1.1: la línea base, medida en SQL |
+| 2 · Severidad | Clasifica cada regla en crítica o advertencia | 11 críticas y 10 advertencias |
+| 3 · Pandera | Valida el lote real de F3 en modo *lazy* (revisa todas las reglas antes de responder) | Evidencia 3.1: 250 copias exactas descartadas, 480 a cuarentena y 53 232 a Silver. Evidencia 3.2: coincide con la línea base |
+| 4 · Cuarentena | Ejecuta el pipeline con validación, guarda los rechazados y prueba el reproceso | Evidencias 4.2 a 4.5: registros en cuarentena por regla y su efecto en Gold. Evidencia 4.8: 10 temperaturas corregidas vuelven a Silver |
+| 5 · Geoespacial | Valida F4 y F5: geometría válida, CRS, estaciones dentro de la cuenca y solapamientos | Evidencias 5.1 a 5.5: SC-07 reparada, EST-040 sin geometría, EST-038 y el solapamiento SC-07 × SC-11 registrados |
+| 6 · Reporte | Calcula 7 indicadores, los compara con los umbrales y decide | Evidencia 6.2: 5 en verde, 2 en amarillo → **publicar con advertencia**. Evidencia 6.4: un lote malo se retiene |
+
+### Paso 4 · Revisar la cuarentena en la base (opcional)
+
+```bash
+psql -h localhost -U hidro -d hidrodatos
+```
+
+```sql
+SELECT * FROM quarantine.resumen_rechazos;                    -- rechazos por regla
+SELECT * FROM quarantine.geometrias_observadas;               -- hallazgos geoespaciales
+\q
+```
+
+### Paso 5 · Ver la parte geoespacial en QGIS (opcional)
+
+1. Abra `qgis/hidrodatos.qgs` como explica la sección **QGIS desde cero** del [README principal](../README.md#4-qgis-desde-cero).
+2. Grupo **Lab 2 · Hallazgos geoespaciales G01–G05**: SC-07 corregida, la parte descartada dentro de SC-08, el solapamiento con SC-11 y EST-038 fuera de la cuenca.
+3. Grupo **Lab 2 · Lluvia en Gold**: lluvia total por subcuenca después de la cuarentena.
+
+Los mapas aparecen en el notebook después de las Evidencias 4.5 y 5.5. Para regenerarlos, ejecute el notebook y después `qgis/generar_mapas.py`.
+
+### Paso 6 · Llenar el cuaderno
+
+Abra [`respuestas_cuaderno.md`](respuestas_cuaderno.md) y copie las 6 secciones en las páginas 14 a 16: matriz de reglas, validaciones geoespaciales, cuarentena, reporte de calidad, decisión sobre el lote y reflexión.
+
+### Si algo falla
+
+| Síntoma | Solución |
+|---|---|
+| `La API no respondió después de 3 intentos` | La API de F3 no está encendida en el puerto 8000 (Paso 1). |
+| `ModuleNotFoundError: pandera` | El kernel no es el del venv, o falta `pip install -r requirements.txt`. |
+| Los mapas de QGIS muestran otra cosa | Se generaron con otro estado de la base: ejecute este notebook y después `qgis/generar_mapas.py`. |
+| Las cifras no coinciden con esta guía | Vuelva a ejecutar todo con **Run All**: el Paso 0 reinicia el entorno. |
+
+---
+
 ## Estructura
 
 ```

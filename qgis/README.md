@@ -10,19 +10,23 @@ Capas geoespaciales del caso en QGIS y capturas para los notebooks.
 
 ## Abrir el proyecto
 
-1. Encienda PostgreSQL: `brew services start postgresql@17` (compruebe con `pg_isready -p 5434`).
-2. Abra `qgis/hidrodatos.qgs` en QGIS.
-3. La conexión es la de `PG_URL` en el `.env` (host `localhost`, puerto `5434`, base `hidrodatos`). Si su PostgreSQL pide contraseña, QGIS la pedirá al abrir: marque **Guardar**. El proyecto nunca guarda la contraseña, para no subirla a Git.
+Si es la primera vez que usa QGIS, empiece por la sección **QGIS desde cero** del [README principal](../README.md#4-qgis-desde-cero): instalación, conceptos y cómo moverse por el mapa.
 
-Cada grupo del panel de capas corresponde a un mapa. Las composiciones están en **Proyecto → Composiciones**.
+1. Encienda PostgreSQL y compruebe que responde: `pg_isready -h localhost` (agregue `-p <puerto>` si no usa el 5432).
+2. Abra `qgis/hidrodatos.qgs` en QGIS.
+3. La conexión es la de `PG_URL` en el `.env` (host `localhost`, el puerto de su `PG_URL`, base `hidrodatos`, usuario `hidro`). Si su PostgreSQL pide contraseña, QGIS la pedirá al abrir: marque **Guardar**. El proyecto nunca guarda la contraseña, para no subirla a Git.
+
+Cada grupo del panel de capas corresponde a un mapa. Los diseños de impresión están en **Proyecto → Administrador de diseños** (*Project → Layout Manager*); cada uno se exporta con **Diseño → Exportar como imagen**.
 
 ## Regenerar las capturas
 
 Desde la raíz del repositorio, con la base encendida y con el Python que trae QGIS (no el del venv):
 
-```bash
-/Applications/QGIS.app/Contents/MacOS/python qgis/generar_mapas.py
-```
+| Sistema | Comando |
+|---|---|
+| Mac | `/Applications/QGIS.app/Contents/MacOS/python qgis/generar_mapas.py` |
+| Windows | `"C:\Program Files\QGIS 3.xx\bin\python-qgis.bat" qgis\generar_mapas.py` |
+| Linux | `python3 qgis/generar_mapas.py` |
 
 Los mapas muestran el estado **actual** de la base. Ejecute antes el notebook cuyo resultado quiere capturar: los mapas del Laboratorio 2 necesitan la cuarentena y los hallazgos geoespaciales que deja su notebook.
 

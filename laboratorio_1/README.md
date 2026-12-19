@@ -4,6 +4,93 @@
 
 Pipeline que extrae datos de cinco fuentes del caso HidroDatos y los carga en **Bronze → Silver → Gold**, con carga incremental, idempotencia y manejo de errores.
 
+## Guía paso a paso
+
+Esta sección es para quien abre el laboratorio por primera vez. El detalle técnico de cada decisión está más abajo, en **Decisiones tomadas**.
+
+### Qué es cada capa
+
+| Capa | Qué guarda | Ejemplo en este laboratorio |
+|---|---|---|
+| **Bronze** | El dato tal como llega de la fuente, más columnas técnicas (`_fuente`, `_fecha_ingesta`, `_id_ejecucion`, `_hash_registro`) | `bronze.lecturas_api`: todo como texto, con comas decimales y duplicados |
+| **Silver** | El dato limpio: tipos correctos, nombres y estados homologados, sin duplicados y en EPSG:32617 | `silver.activos`: 1 500 activos (de 1 560 filas) con 8 tipos (de 22 variantes) |
+| **Gold** | Productos listos para consumir, agregados por día | `gold.lluvia_subcuenca_diaria`: lluvia por subcuenca y día, con unión espacial |
+| **etl_control** | La marca de agua de cada fuente incremental y la auditoría de cada ejecución | `etl_control.watermark`: última fecha cargada de F1 y F3 |
+
+### Antes de empezar
+
+1. Haga una sola vez la **Puesta en marcha** del [README principal](../README.md#puesta-en-marcha-común-a-todas-las-actividades) (PostgreSQL, base `hidrodatos`, venv y `.env`).
+2. Conviene haber hecho la [Actividad 1.3](../actividad_1.3/README.md): explica de dónde salen las decisiones de carga.
+
+### Paso 1 · Encender lo que necesita el notebook
+
+1. PostgreSQL: `pg_isready -h localhost` debe responder `accepting connections`.
+2. La API simulada de F3, en una **terminal aparte**, desde la raíz del repositorio. Déjela abierta mientras trabaja:
+   ```bash
+   venv/bin/python Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py --puerto 8000
+   ```
+   Compruebe que responde abriendo `http://localhost:8000/lecturas?pagina=1&limite=1` en el navegador.
+
+### Paso 2 · Abrir el notebook
+
+1. VS Code: **File → Open Folder** → la raíz del repositorio (`curso_11`).
+2. Abra `laboratorio_1/laboratorio_1.ipynb` y elija el kernel **Python (venv curso_11 HidroDatos)**.
+3. Ejecute la primera celda. Debe mostrar la configuración (`host`, `puerto`, `base: hidrodatos`, `usuario: hidro`, `datos_dir_existe: True`). Si algo no coincide, revise el `.env`.
+
+### Paso 3 · Ejecutar el notebook paso a paso
+
+La primera vez, ejecute un paso del cuaderno a la vez y lea los textos entre celdas: explican qué hace cada una. Después puede usar **Run All** (unos 2 minutos).
+
+| Paso del notebook | Qué hace | Qué debe ver |
+|---|---|---|
+| 0 · Reiniciar el entorno | Restaura F1 y vacía Bronze, Silver y Gold para que el notebook dé siempre lo mismo | `Fuente F1 restaurada: 61918 órdenes` |
+| 1 · Preparar la base | Crea los esquemas y la tabla de marcas de agua | Evidencia 1.4: F1 con 61 918 órdenes y las capas vacías |
+| 2 · Extraer | Lee las 5 fuentes: F1 desde PostgreSQL, F2 del CSV, F3 desde la API página por página, F4 y F5 con GeoPandas | Evidencia 2: 61 918 · 1 560 · 53 962 · 40 · 12 filas. La marca de agua **no** se mueve todavía |
+| 3 · Cargar en Bronze | Guarda cada fuente sin transformar, con las columnas técnicas | Evidencias 3.1 a 3.5: las tablas `bronze.*` con los mismos conteos |
+| 4 · Transformar a Silver | Ejecuta los scripts `sql/04a…04e` dentro de PostgreSQL: homologa, deduplica, convierte tipos y reproyecta | Evidencias 4.3 a 4.6: estados 10 → 3, activos 1 560 → 1 500, 53 712 lecturas, todo en EPSG:32617 |
+| 5 · Construir Gold | Ejecuta `sql/05a` y `05b`: disponibilidad de activos y lluvia por subcuenca (unión espacial) | Evidencias 5.1 a 5.4: 34 231 y 168 filas |
+| 6 · Idempotencia | Repite cargas y compara huellas MD5 antes y después | Evidencias 6.1 a 6.5: huellas iguales y 0 duplicados |
+| 7 · Manejar errores | Provoca 4 fallas (API con error 500, CSV inexistente, fecha inválida y caída de la conexión) | Evidencias 7.1 a 7.5: el pipeline registra cada falla y sigue con las demás fuentes |
+| 8 · Marca de agua | Ejecuta el pipeline 3 veces: carga inicial, repetida y con 10 órdenes nuevas en F1 | Evidencia 8.5: 61 918 → 0 → 35 registros leídos y ningún duplicado |
+
+### Paso 4 · Revisar los resultados en la base (opcional)
+
+Con el notebook ya ejecutado, puede consultar las tablas desde una terminal:
+
+```bash
+psql -h localhost -U hidro -d hidrodatos
+```
+
+```sql
+SELECT COUNT(*) FROM silver.activos;                         -- 1500
+SELECT * FROM gold.lluvia_subcuenca_diaria LIMIT 5;          -- lluvia por subcuenca y día
+SELECT * FROM etl_control.watermark;                         -- marcas de agua de F1 y F3
+\q
+```
+
+### Paso 5 · Ver la parte geoespacial en QGIS (opcional)
+
+1. Abra `qgis/hidrodatos.qgs` como explica la sección **QGIS desde cero** del [README principal](../README.md#4-qgis-desde-cero).
+2. Active el grupo **Lab 1 · SC-07 de Bronze a Silver**: la subcuenca SC-07 llega con una autointersección y Silver la repara con `ST_MakeValid`.
+3. Active el grupo **Lab 1 · Unión espacial ST_Within**: 38 estaciones caen dentro de una subcuenca y EST-038 queda fuera.
+
+Los mapas de la Evidencia 4.6b del notebook salen de esos grupos. Para regenerarlos, ejecute el notebook y después `qgis/generar_mapas.py`.
+
+### Paso 6 · Llenar el cuaderno
+
+Abra [`respuestas_cuaderno.md`](respuestas_cuaderno.md) y copie las 5 secciones en las páginas 9 a 11. Cada valor indica en qué evidencia del notebook se comprueba.
+
+### Si algo falla
+
+| Síntoma | Solución |
+|---|---|
+| `La API no respondió después de 3 intentos` | La API de F3 no está encendida en el puerto 8000 (Paso 1). |
+| `ModuleNotFoundError: No module named 'hidrodatos'` | Abra el notebook desde VS Code con la raíz del repositorio como carpeta. |
+| `password authentication failed` | Usuario o contraseña de `PG_URL` incorrectos en `.env`. |
+| Las cifras no coinciden con esta guía | Vuelva a ejecutar todo con **Run All**: el Paso 0 reinicia el entorno. |
+
+---
+
 ## Estructura
 
 ```

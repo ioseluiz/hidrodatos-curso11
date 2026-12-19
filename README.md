@@ -21,11 +21,31 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 
 ---
 
+## Cómo empezar
+
+Si es la primera vez que usa este repositorio, siga este orden. Cada paso enlaza a la sección que lo explica.
+
+1. **Instalar y preparar PostgreSQL con PostGIS**, crear el usuario `hidro`, la base `hidrodatos` y cargar F1 → [Puesta en marcha, sección 1](#1-base-de-datos-postgresqlpostgis-desde-cero-fuente-f1).
+2. **Crear el entorno de Python** e instalar las librerías → [sección 2](#2-entorno-de-python).
+3. **Configurar la conexión** en el archivo `.env` → [sección 3](#3-variables-de-conexión).
+4. **Instalar QGIS** y abrir el proyecto con los mapas (opcional, para ver la parte geoespacial) → [sección 4](#4-qgis-desde-cero).
+5. **Seguir la guía de cada actividad**, en orden, porque cada una parte de la anterior:
+
+| Orden | Guía paso a paso | Qué se aprende |
+|---|---|---|
+| 1 | [`actividad_1.3/README.md`](actividad_1.3/README.md) | Perfilar las 5 fuentes y decidir cómo cargarlas |
+| 2 | [`laboratorio_1/README.md`](laboratorio_1/README.md) | Construir el pipeline Bronze → Silver → Gold |
+| 3 | [`laboratorio_2/README.md`](laboratorio_2/README.md) | Agregar reglas de calidad, cuarentena y reporte |
+
+Cada carpeta tiene además un `respuestas_cuaderno.md` con las tablas del cuaderno de trabajo ya completadas.
+
+---
+
 ## Contenido
 
 | Actividad | Sesión | Tipo | Carpeta o archivo | Estado |
 |---|---|---|---|---|
-| 1.3 · Perfilado de fuentes del caso | 1 | Formativa | [`actividad_1.3/`](actividad_1.3/) | ✅ |
+| 1.3 · Perfilado de fuentes del caso | 1 | Formativa | [`actividad_1.3/`](actividad_1.3/README.md) | ✅ |
 | **Laboratorio No. 1** · Construcción de un pipeline ETL/ELT multifuente | 1 | Sumativa 20 % | [`laboratorio_1/`](laboratorio_1/README.md) | ✅ |
 | **Laboratorio No. 2** · Validación y calidad de datos en el pipeline | 2 | Sumativa 20 % | [`laboratorio_2/`](laboratorio_2/README.md) | ✅ |
 
@@ -33,7 +53,7 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 
 Notebook que perfila las cinco fuentes: filas, clave, nulos, duplicados y, para las fuentes geoespaciales, CRS y validez de las geometrías. Con ese perfil se decide el patrón de carga y el destino en Bronze.
 
-Notebook: `actividad_1.3/actividad_1.3_jlmunoz.ipynb`. En `actividad_1.3/evidencias/` está `Boceto_Flujo_HidroDatos.png` (fuente editable: `boceto_flujo_hidrodatos.html`), el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
+Notebook: `actividad_1.3/actividad_1.3_jlmunoz.ipynb`. La guía paso a paso está en [`actividad_1.3/README.md`](actividad_1.3/README.md) y la tabla del cuaderno (pág. 8) en `actividad_1.3/respuestas_cuaderno.md`. En `actividad_1.3/evidencias/` está `Boceto_Flujo_HidroDatos.png` (fuente editable: `boceto_flujo_hidrodatos.html`), el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
 
 ### Laboratorio No. 1 · Pipeline ETL/ELT multifuente
 
@@ -81,8 +101,10 @@ curso_11/
 ├── README.md                        # Este archivo: guía general del curso
 ├── requirements.txt                 # Dependencias de Python (versiones fijas)
 ├── .env.ejemplo                     # Plantilla de conexión → copiar a .env
-├── actividad_1.3/                   # Actividad 1.3
+├── actividad_1.3/                   # Actividad 1.3 (ver su README)
 │   ├── actividad_1.3_jlmunoz.ipynb
+│   ├── respuestas_cuaderno.md
+│   ├── README.md
 │   └── evidencias/                  # Boceto del flujo y mapa QGIS
 ├── laboratorio_1/                   # Laboratorio No. 1 (ver su README)
 │   ├── hidrodatos/                  # Paquete del pipeline
@@ -122,7 +144,7 @@ curso_11/
 - **PostgreSQL 14 o superior con la extensión PostGIS** y su cliente de consola **`psql`** (probado con PostgreSQL 17.12 + PostGIS 3.6). La sección siguiente explica cómo instalarlos desde cero.
 - **Python 3.10 o superior** (probado con 3.12)
 - **VS Code** con las extensiones *Python* y *Jupyter*, o JupyterLab
-- **QGIS** (opcional, para ver las capas geoespaciales)
+- **QGIS 3.34 o superior** (opcional, para ver las capas geoespaciales y regenerar los mapas; probado con 3.44)
 
 ---
 
@@ -349,29 +371,116 @@ engine = create_engine(os.environ["PG_URL"])
 | `API_URL` | API simulada de F3 (Laboratorios 1 y 2) · por defecto `http://localhost:8000` |
 | `DATOS_DIR` | Carpeta de datasets, relativa a la raíz del repositorio |
 
+### 4. QGIS desde cero
+
+QGIS es un programa gratuito para ver y analizar datos geográficos. En este curso sirve para **ver** lo que el pipeline hace con las estaciones (F4) y las subcuencas (F5) y para **generar los mapas** que aparecen en los notebooks. No hace falta para ejecutar los notebooks: los mapas ya están en las carpetas `evidencias/qgis/`.
+
+**Conceptos mínimos:**
+
+| Concepto | Qué es |
+|---|---|
+| Capa | Un conjunto de datos dibujado en el mapa: por ejemplo, la tabla `silver.estaciones` |
+| CRS | Sistema de referencia de coordenadas: dice si los números de la geometría son grados (EPSG:4326) o metros (EPSG:32617) |
+| Proyecto (`.qgs`) | Archivo que guarda qué capas se muestran, con qué colores y desde qué base de datos |
+| Diseño de impresión | Una hoja con mapa, título y leyenda lista para exportar a imagen (en QGIS en inglés, *layout*) |
+
+#### Paso 1 · Instalar QGIS
+
+<details>
+<summary><b>Mac</b></summary>
+
+Descargue el instalador desde [qgis.org](https://qgis.org/download/) (versión *Long Term Release* o la más reciente) o use Homebrew:
+
+```bash
+brew install --cask qgis
+```
+
+La primera vez, si macOS dice que no puede verificar la app, ábrala con clic derecho → **Abrir**.
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+Descargue el instalador independiente (*standalone installer*) desde [qgis.org](https://qgis.org/download/) y siga el asistente con las opciones por defecto. Queda en `C:\Program Files\QGIS 3.xx\`.
+</details>
+
+<details>
+<summary><b>Linux (Ubuntu/Debian)</b></summary>
+
+```bash
+sudo apt install qgis python3-qgis
+```
+</details>
+
+#### Paso 2 · Abrir el proyecto del curso
+
+1. Compruebe que PostgreSQL está encendido: `pg_isready -h localhost`.
+2. Ejecute al menos una vez los notebooks de los laboratorios: las capas leen las tablas que ellos crean (Bronze, Silver, Gold y la cuarentena).
+3. En QGIS: **Proyecto → Abrir** (*Project → Open*) y elija `qgis/hidrodatos.qgs`.
+4. QGIS pedirá usuario y contraseña de la base: escriba `hidro` y su contraseña (la de `PG_URL` en `.env`) y marque **Guardar**. El proyecto no guarda contraseñas, para que no lleguen a Git.
+
+El proyecto se conecta a `localhost` en el puerto de su `PG_URL`. Si cambia el puerto o el usuario, regenere el proyecto con el script del Paso 5.
+
+#### Paso 3 · Moverse por el mapa
+
+- **Panel de capas** (izquierda): cada grupo corresponde a un mapa de una actividad. Active o desactive capas con su casilla.
+- **Acercar a una capa**: clic derecho sobre ella → **Zoom a la capa** (*Zoom to Layer*).
+- **Ver los datos**: clic derecho → **Abrir tabla de atributos** (*Open Attribute Table*).
+- **Ver el CRS de una capa**: clic derecho → **Propiedades → Información**.
+- **Consultar un elemento**: herramienta **Identificar objetos** (icono con una «i») y clic sobre el punto o polígono.
+
+| Grupo de capas | Actividad | Qué muestra |
+|---|---|---|
+| 1.3 · Fuentes F4 y F5 en su CRS original | Actividad 1.3 | F5 en grados y F4 en metros, tal como llegan a Bronze |
+| Lab 1 · SC-07 de Bronze a Silver | Laboratorio 1 | La subcuenca inválida antes y después de `ST_MakeValid` |
+| Lab 1 · Unión espacial ST_Within | Laboratorio 1 | Qué estaciones caen dentro de una subcuenca y cuáles no |
+| Lab 2 · Hallazgos geoespaciales G01–G05 | Laboratorio 2 | Correcciones y hallazgos de la validación geoespacial |
+| Lab 2 · Lluvia en Gold | Laboratorio 2 | Lluvia total por subcuenca después de la cuarentena |
+
+#### Paso 4 · Agregar una tabla de la base a mano (opcional)
+
+Sirve para explorar cualquier otra tabla geoespacial del proyecto:
+
+1. Panel **Navegador** (*Browser*) → clic derecho en **PostgreSQL** → **Nueva conexión**.
+2. Nombre `hidrodatos`, host `localhost`, puerto el de su `PG_URL`, base de datos `hidrodatos`. En **Autenticación → Básica**, usuario `hidro` y su contraseña.
+3. **Probar conexión** y **Aceptar**.
+4. Despliegue la conexión y el esquema (`bronze`, `silver`, `gold`) y arrastre la tabla al mapa.
+
+#### Paso 5 · Exportar los mapas de los notebooks
+
+**A mano, desde QGIS:** **Proyecto → Administrador de diseños** (*Project → Layout Manager*), abra el diseño que quiera y use **Diseño → Exportar como imagen** (*Layout → Export as Image*).
+
+**Automático, con el script del curso:** `qgis/generar_mapas.py` vuelve a crear el proyecto y exporta los 5 mapas en las carpetas `evidencias/qgis/` de cada actividad, que es de donde los toman los notebooks. Se ejecuta desde la raíz del repositorio con el **Python que trae QGIS** (no con el del venv, porque ahí no está la librería de QGIS):
+
+| Sistema | Comando |
+|---|---|
+| Mac | `/Applications/QGIS.app/Contents/MacOS/python qgis/generar_mapas.py` |
+| Windows | `"C:\Program Files\QGIS 3.xx\bin\python-qgis.bat" qgis\generar_mapas.py` |
+| Linux | `python3 qgis/generar_mapas.py` |
+
+Los mapas muestran el estado **actual** de la base. Para que coincidan con un notebook, ejecute antes ese notebook y después el script. El detalle de cada mapa está en [`qgis/README.md`](qgis/README.md).
+
 ---
 
 ## Ejecutar las actividades
 
 En VS Code: **File → Open Folder** sobre la **raíz del repositorio** (no abra solo el `.ipynb` ni una subcarpeta) y, en **Select Kernel**, elija **"Python (venv curso_11 HidroDatos)"**.
 
-### Actividad 1.3
+| Actividad | Antes de ejecutar | Notebook | Tiempo | Guía paso a paso |
+|---|---|---|---|---|
+| 1.3 | PostgreSQL encendido | `actividad_1.3/actividad_1.3_jlmunoz.ipynb` | segundos | [`actividad_1.3/README.md`](actividad_1.3/README.md) |
+| Laboratorio 1 | PostgreSQL y la API de F3 encendidos | `laboratorio_1/laboratorio_1.ipynb` | unos 2 minutos | [`laboratorio_1/README.md`](laboratorio_1/README.md) |
+| Laboratorio 2 | PostgreSQL y la API de F3 encendidos | `laboratorio_2/laboratorio_2.ipynb` | unos 25 segundos | [`laboratorio_2/README.md`](laboratorio_2/README.md) |
 
-Abra `actividad_1.3/actividad_1.3_jlmunoz.ipynb` y use **Run All**. El notebook ubica la raíz del repositorio por su cuenta para leer el `.env` y los datasets.
+La API simulada de F3 se enciende en una terminal aparte, desde la raíz del repositorio, y se deja corriendo:
 
-### Laboratorio No. 1
+```bash
+venv/bin/python Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py --puerto 8000
+```
 
-1. Encienda la API simulada de F3 en una terminal aparte, desde la raíz del repositorio, y déjela corriendo:
-   ```bash
-   venv/bin/python Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/api_lecturas_mock.py --puerto 8000
-   ```
-2. Abra `laboratorio_1/laboratorio_1.ipynb` y use **Run All** (tarda unos 2 minutos).
-3. El notebook es **reproducible**: el Paso 0 restaura la fuente F1 y reinicia Bronze, Silver y Gold, así que cada ejecución da los mismos resultados. El Paso 7 levanta y apaga por su cuenta una segunda API en el puerto 8001 (modo `error500`).
+En Windows: `venv\Scripts\python Recursos-Cuaderno-de-trabajo\01-Datasets\F3_lecturas_api\api_lecturas_mock.py --puerto 8000`.
 
-### Laboratorio No. 2
-
-1. Con la misma API de F3 encendida en el puerto 8000, abra `laboratorio_2/laboratorio_2.ipynb` y use **Run All** (unos 25 segundos).
-2. También es **reproducible**: el Paso 0 reinicia Bronze, Silver, Gold, la cuarentena y las tablas de calidad.
+Los notebooks de los laboratorios son **reproducibles**: su Paso 0 reinicia las capas Bronze, Silver y Gold, así que cada ejecución da los mismos resultados.
 
 ---
 
