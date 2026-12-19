@@ -33,9 +33,7 @@ Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el
 
 Notebook que perfila las cinco fuentes: filas, clave, nulos, duplicados y, para las fuentes geoespaciales, CRS y validez de las geometrías. Con ese perfil se decide el patrón de carga y el destino en Bronze.
 
-Notebook: `actividad_1.3/actividad_1.3_jlmunoz.ipynb`. **Evidencias** en `actividad_1.3/evidencias/`:
-- `Actividad_1.3_Notebook_Evidencia.pdf`: el notebook ejecutado *(solo en local, no se sube a GitHub)*.
-- `Boceto_Flujo_HidroDatos.png` (fuente editable: `boceto_flujo_hidrodatos.html`): el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
+Notebook: `actividad_1.3/actividad_1.3_jlmunoz.ipynb`. En `actividad_1.3/evidencias/` está `Boceto_Flujo_HidroDatos.png` (fuente editable: `boceto_flujo_hidrodatos.html`), el boceto del flujo fuente → Bronze → Silver → Gold, el diseño **previo** a la implementación.
 
 ### Laboratorio No. 1 · Pipeline ETL/ELT multifuente
 
@@ -47,7 +45,7 @@ Pipeline en Python y SQL que extrae las 5 fuentes y las carga en Bronze, Silver 
 | `laboratorio_1/sql/` | Transformaciones ELT ejecutadas dentro de PostgreSQL: homologación, 5 tablas Silver y 2 productos Gold |
 | `laboratorio_1/laboratorio_1.ipynb` | Ejecución paso a paso con todas las evidencias |
 | `laboratorio_1/respuestas_cuaderno.md` | Las 5 tablas del cuaderno (págs. 9 a 11), llenas con resultados reales |
-| `laboratorio_1/evidencias/` | Diagrama de flujo del pipeline implementado (PNG y su fuente HTML) y mapas QGIS. El PDF del notebook se genera en local |
+| `laboratorio_1/evidencias/` | Diagrama de flujo del pipeline implementado (PNG y su fuente HTML) y mapas QGIS |
 
 **Resultados principales:**
 - **Silver:** 61 918 órdenes, 1 500 activos (1 560 sin duplicados), 53 712 lecturas, 40 estaciones y 12 subcuencas en EPSG:32617.
@@ -65,7 +63,7 @@ Agrega al pipeline del Laboratorio 1 una capa de calidad **entre Bronze y Silver
 | `laboratorio_2/sql/` | Scripts del Laboratorio 1 más cuarentena (06), registro geoespacial (07) y reporte de calidad (08). Silver (04c, 04d, 04e) aplica lo que decide la validación |
 | `laboratorio_2/laboratorio_2.ipynb` | Ejecución paso a paso con todas las evidencias |
 | `laboratorio_2/respuestas_cuaderno.md` | Las tablas del cuaderno (págs. 14 a 16), la decisión sobre el lote y la reflexión |
-| `laboratorio_2/evidencias/` | Mapa de las validaciones geoespaciales (PNG y SVG) y mapas QGIS. El PDF del notebook se genera en local |
+| `laboratorio_2/evidencias/` | Mapa de las validaciones geoespaciales (PNG y SVG) y mapas QGIS |
 
 **Resultados principales:**
 - **Matriz de 21 reglas** (12 de F3, 5 geoespaciales, 4 de F1): 11 críticas y 10 advertencias.
@@ -415,28 +413,12 @@ Agregue `-p <puerto>` si su servidor no usa el 5432 (en el equipo del autor, `-p
 
 ---
 
-## Evidencias en PDF (solo en local)
-
-Este es un repositorio de código: las guías y las evidencias en PDF (`*_Notebook_Evidencia.pdf`, los diagramas en PDF y la guía paso a paso) se generan y se guardan solo en el equipo; `.gitignore` excluye todos los `*.pdf`. Para regenerar el PDF de un notebook después de ejecutarlo (requiere Google Chrome), desde la carpeta de la actividad:
-
-```bash
-cd laboratorio_2
-../venv/bin/jupyter nbconvert --to html --HTMLExporter.embed_images=True laboratorio_2.ipynb --output-dir /tmp --output laboratorio_2
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --no-pdf-header-footer \
-  --print-to-pdf="$PWD/evidencias/Laboratorio_2_Notebook_Evidencia.pdf" file:///tmp/laboratorio_2.html
-```
-
-`embed_images` incrusta los mapas de QGIS en el HTML para que salgan en el PDF. Los diagramas se imprimen igual, desde su fuente HTML en `evidencias/`.
-
----
-
 ## Qué NO incluye este repositorio
 
 Por diseño (ver `.gitignore`), no se versionan:
 
 - Archivos `.env` con credenciales reales.
 - El entorno virtual `venv/`.
-- Guías y evidencias en PDF (se generan en local, ver arriba).
 - Presentaciones, el cuaderno de trabajo en PDF, el ZIP de recursos y las plantillas del curso.
 - El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`, que el Laboratorio 2 amplía con la capa de calidad.
 - Material de actividades posteriores: catálogo v2 y muestra de la Actividad 2.1.
