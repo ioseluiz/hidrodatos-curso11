@@ -1,0 +1,24 @@
+flowchart LR
+    classDef ext fill:#0f3b66,stroke:#0f3b66,color:#fff
+    classDef val fill:#6d2c91,stroke:#6d2c91,color:#fff
+    classDef sil fill:#6b7280,stroke:#6b7280,color:#fff
+    classDef gol fill:#a8860b,stroke:#a8860b,color:#fff
+    classDef ops fill:#1f7a4d,stroke:#1f7a4d,color:#fff
+    T1["extraer_ordenes<br/>F1 · PostgreSQL<br/>3 reint. · máx 10 min"]:::ext
+    T2["extraer_activos<br/>F2 · CSV<br/>2 reint. · máx 5 min"]:::ext
+    T3["extraer_lecturas<br/>F3 · API<br/>4 reint. ×2, tope 10 · máx 10 min"]:::ext
+    T4["extraer_geo<br/>F4 + F5<br/>2 reint. · máx 5 min"]:::ext
+    T5["validar_calidad<br/>Pandera + cuarentena<br/>1 reint. · máx 10 min"]:::val
+    T6["validar_geo<br/>CRS y geometrías<br/>1 reint. · máx 5 min"]:::val
+    T7["cargar_silver<br/>all_done · omite fuentes caídas<br/>2 reint. · máx 20 min"]:::sil
+    T8["reporte_calidad<br/>Retener = falla sin reintento<br/>1 reint. · máx 5 min"]:::val
+    T9["construir_gold<br/>2 reint. · máx 15 min"]:::gol
+    T10["actualizar_marcas<br/>3 reint. · máx 2 min"]:::sil
+    T11["monitorear<br/>all_done · métricas y alertas<br/>1 reint. · máx 5 min"]:::ops
+    T3 --> T5
+    T4 --> T6
+    T1 --> T7
+    T2 --> T7
+    T5 --> T7
+    T6 --> T7
+    T7 --> T8 --> T9 --> T10 --> T11

@@ -9,7 +9,7 @@
 | **Profesor** | Ing. Samuel Díaz |
 | **Caso integrador** | HidroDatos (datos ficticios con fines didácticos) |
 
-Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL + PostGIS instalados en el equipo (probado con PostgreSQL 17 y PostGIS 3.6).
+Repositorio de las actividades y laboratorios del curso. Todos trabajan sobre el caso **HidroDatos**: cinco fuentes de datos de mantenimiento e hidrometeorología que se integran con un pipeline ELT en arquitectura medallón (**Bronze → Silver → Gold**) sobre PostgreSQL + PostGIS instalados en el equipo (probado con PostgreSQL 17 y PostGIS 3.6). Desde el Laboratorio 3, el pipeline se orquesta con **Apache Airflow 3** (probado con 3.4.1).
 
 | ID | Fuente | Formato | Patrón de carga |
 |---|---|---|---|
@@ -29,13 +29,15 @@ Si es la primera vez que usa este repositorio, siga este orden. Cada paso enlaza
 2. **Crear el entorno de Python** e instalar las librerías → [sección 2](#2-entorno-de-python).
 3. **Configurar la conexión** en el archivo `.env` → [sección 3](#3-variables-de-conexión).
 4. **Instalar QGIS** y abrir el proyecto con los mapas (opcional, para ver la parte geoespacial) → [sección 4](#4-qgis-desde-cero).
-5. **Seguir la guía de cada actividad**, en orden, porque cada una parte de la anterior:
+5. **Instalar Apache Airflow** (solo para el Laboratorio 3) → [sección 5](#5-apache-airflow-laboratorio-3).
+6. **Seguir la guía de cada actividad**, en orden, porque cada una parte de la anterior:
 
 | Orden | Guía paso a paso | Qué se aprende |
 |---|---|---|
 | 1 | [`actividad_1.3/README.md`](actividad_1.3/README.md) | Perfilar las 5 fuentes y decidir cómo cargarlas |
 | 2 | [`laboratorio_1/README.md`](laboratorio_1/README.md) | Construir el pipeline Bronze → Silver → Gold |
 | 3 | [`laboratorio_2/README.md`](laboratorio_2/README.md) | Agregar reglas de calidad, cuarentena y reporte |
+| 4 | [`laboratorio_3/README.md`](laboratorio_3/README.md) | Orquestar el pipeline con Airflow: reintentos, alertas, auditoría, linaje y monitoreo |
 
 Cada carpeta tiene además un `respuestas_cuaderno.md` con las tablas del cuaderno de trabajo ya completadas.
 
@@ -48,6 +50,7 @@ Cada carpeta tiene además un `respuestas_cuaderno.md` con las tablas del cuader
 | 1.3 · Perfilado de fuentes del caso | 1 | Formativa | [`actividad_1.3/`](actividad_1.3/README.md) | ✅ |
 | **Laboratorio No. 1** · Construcción de un pipeline ETL/ELT multifuente | 1 | Sumativa 20 % | [`laboratorio_1/`](laboratorio_1/README.md) | ✅ |
 | **Laboratorio No. 2** · Validación y calidad de datos en el pipeline | 2 | Sumativa 20 % | [`laboratorio_2/`](laboratorio_2/README.md) | ✅ |
+| **Laboratorio No. 3** · Orquestación, trazabilidad y monitoreo | 3 | Sumativa 20 % | [`laboratorio_3/`](laboratorio_3/README.md) | ✅ |
 
 ### Actividad 1.3 · Perfilado de fuentes
 
@@ -92,6 +95,25 @@ Agrega al pipeline del Laboratorio 1 una capa de calidad **entre Bronze y Silver
 - **Geoespacial:** SC-07 reparada con `make_valid` y sin la parte que invadía SC-08. EST-040, con coordenada (0, 0), queda sin geometría. EST-038, fuera de la cuenca, y el solapamiento SC-07 × SC-11 quedan registrados para el productor.
 - **Reporte de calidad:** 5 dimensiones en verde y 2 en amarillo (integridad referencial 99,82 % y validez geoespacial 98,08 %). **Decisión: publicar con advertencia.** Con un rojo, el pipeline retiene el lote: no construye Gold ni mueve la marca de agua (probado con 6 % de lluvia nula y con F4 en otro CRS).
 
+### Laboratorio No. 3 · Orquestación, trazabilidad y monitoreo
+
+Pone el pipeline del Laboratorio 2 a correr como el DAG `hidrodatos_diario` de **Apache Airflow 3**, con el diseño de la Actividad 3.1, y le agrega auditoría por intento, linaje operativo, métricas con umbrales, alertas, un runbook y la bitácora técnica. El detalle está en [`laboratorio_3/README.md`](laboratorio_3/README.md).
+
+| Archivo | Contenido |
+|---|---|
+| `laboratorio_3/dags/hidrodatos_diario.py` | El DAG: 11 tareas, diario a las 05:00 (Panamá), reintentos por tarea (exponencial ×2 en la API), tiempo máximo, alerta ante fallas y SLA con `DeadlineAlert` |
+| `laboratorio_3/hidrodatos/` | Paquete del Laboratorio 2 más `tareas` (cada tarea del DAG), `alertas`, `observabilidad` y `orquestador` |
+| `laboratorio_3/sql/09_observabilidad.sql` | Columna `intento` en la auditoría, tablas de alertas, métricas y linaje, y la vista `registro_ejecuciones` |
+| `laboratorio_3/laboratorio_3.ipynb` | Lanza las ejecuciones en Airflow y muestra la evidencia, incluidas las cuatro fallas |
+| `laboratorio_3/respuestas_cuaderno.md` | Las tablas del cuaderno (págs. 18 a 22) y la reflexión |
+| `laboratorio_3/runbook.md` · `bitacora_tecnica.md` | Manual de operación y bitácora de las sesiones 1 a 3 |
+| `laboratorio_3/evidencias/` | Grafo del DAG y linaje de `gold.lluvia_subcuenca_diaria` (PNG y Mermaid) |
+
+**Resultados principales:**
+- **10 ejecuciones en Airflow:** carga inicial (117 492 filas leídas), incremental (solo las 35 órdenes que cambió el script 03), cuatro fallas y sus cuatro recuperaciones.
+- **Cuatro fallas detectadas, alertadas y recuperadas:** API caída (5 intentos con espera exponencial; las demás fuentes llegan a Gold), CSV con columnas renombradas (falla en el primer intento, sin reintentos), 30 % de lecturas negativas (lote retenido, Gold intacto) y SLA vencido (aviso del planificador en 2 segundos).
+- **Cinco métricas por ejecución** (volumen, frescura, duración, tasa de rechazo y errores de tarea) con umbrales, y alertas en `etl_control.alertas`, en un archivo de registro y, opcionalmente, en Teams.
+
 ---
 
 ## Estructura del repositorio
@@ -120,11 +142,22 @@ curso_11/
 │   ├── laboratorio_2.ipynb
 │   ├── respuestas_cuaderno.md
 │   └── README.md
+├── laboratorio_3/                   # Laboratorio No. 3 (ver su README)
+│   ├── dags/hidrodatos_diario.py    # DAG de Airflow 3
+│   ├── hidrodatos/                  # Paquete del Laboratorio 2 + tareas, alertas y observabilidad
+│   ├── sql/                         # Scripts del Laboratorio 2 + observabilidad (09)
+│   ├── evidencias/                  # Grafo del DAG y linaje
+│   ├── laboratorio_3.ipynb
+│   ├── respuestas_cuaderno.md
+│   ├── runbook.md
+│   ├── bitacora_tecnica.md
+│   └── README.md
 ├── qgis/                            # Proyecto QGIS y script que exporta los mapas
 └── Recursos-Cuaderno-de-trabajo/    # Material del curso que usan las actividades
     ├── 01-Datasets/
     │   ├── F1_ordenes_trabajo/LEEME.txt
     │   ├── F2_activos/activos_catalogo.csv
+    │   ├── F2_activos/activos_catalogo_v2_esquema_cambiado.csv   # Falla 2 del Laboratorio 3
     │   ├── F3_lecturas_api/lecturas_api.csv
     │   ├── F3_lecturas_api/api_lecturas_mock.py   # API REST simulada de F3
     │   ├── F4_estaciones/estaciones.gpkg
@@ -145,6 +178,7 @@ curso_11/
 - **Python 3.10 o superior** (probado con 3.12)
 - **VS Code** con las extensiones *Python* y *Jupyter*, o JupyterLab
 - **QGIS 3.34 o superior** (opcional, para ver las capas geoespaciales y regenerar los mapas; probado con 3.44)
+- **Apache Airflow 3** (solo el Laboratorio 3; probado con 3.4.1 sobre Python 3.12), en un entorno virtual propio. En Windows, dentro de WSL 2
 
 ---
 
@@ -368,8 +402,10 @@ engine = create_engine(os.environ["PG_URL"])
 | Variable | Uso |
 |---|---|
 | `PG_URL` | Conexión a PostgreSQL (todas las actividades) |
-| `API_URL` | API simulada de F3 (Laboratorios 1 y 2) · por defecto `http://localhost:8000` |
+| `API_URL` | API simulada de F3 (Laboratorios 1, 2 y 3) · por defecto `http://localhost:8000` |
 | `DATOS_DIR` | Carpeta de datasets, relativa a la raíz del repositorio |
+| `AIRFLOW_BIN` · `AIRFLOW_HOME` | Laboratorio 3: el ejecutable `airflow` y la carpeta de configuración de su instalación de Airflow |
+| `ALERTA_WEBHOOK_URL` · `ALERTA_DESTINATARIO` | Laboratorio 3 (opcionales): webhook de Teams para las alertas y nombre del responsable |
 
 ### 4. QGIS desde cero
 
@@ -462,6 +498,26 @@ Los mapas muestran el estado **actual** de la base. Para que coincidan con un no
 
 ---
 
+### 5. Apache Airflow (Laboratorio 3)
+
+El Laboratorio 3 ejecuta el pipeline como un DAG de Airflow. Airflow se instala **en su propio entorno virtual**, separado del `venv/` del proyecto, porque necesita otras versiones de algunas librerías (por ejemplo, SQLAlchemy 2.0 frente a 2.1).
+
+Resumen (los pasos completos, con el script de arranque y cómo entrar a la interfaz, están en [`laboratorio_3/README.md`](laboratorio_3/README.md), Pasos 1 a 3):
+
+```bash
+mkdir -p ~/airflow-local && cd ~/airflow-local
+python3.12 -m venv .venv
+.venv/bin/pip install "apache-airflow==3.4.1" \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
+mkdir -p dags home
+# Enlazar el DAG del repositorio (desde la raíz del repo):
+ln -s "$PWD/laboratorio_3/dags/hidrodatos_diario.py" ~/airflow-local/dags/hidrodatos_diario.py
+```
+
+Se enciende con `~/airflow-local/start.sh` (`airflow standalone` en el puerto 8081) y la interfaz queda en **http://localhost:8081**. En Windows, Airflow solo corre dentro de **WSL 2**.
+
+---
+
 ## Ejecutar las actividades
 
 En VS Code: **File → Open Folder** sobre la **raíz del repositorio** (no abra solo el `.ipynb` ni una subcarpeta) y, en **Select Kernel**, elija **"Python (venv curso_11 HidroDatos)"**.
@@ -471,6 +527,7 @@ En VS Code: **File → Open Folder** sobre la **raíz del repositorio** (no abra
 | 1.3 | PostgreSQL encendido | `actividad_1.3/actividad_1.3_jlmunoz.ipynb` | segundos | [`actividad_1.3/README.md`](actividad_1.3/README.md) |
 | Laboratorio 1 | PostgreSQL y la API de F3 encendidos | `laboratorio_1/laboratorio_1.ipynb` | unos 2 minutos | [`laboratorio_1/README.md`](laboratorio_1/README.md) |
 | Laboratorio 2 | PostgreSQL y la API de F3 encendidos | `laboratorio_2/laboratorio_2.ipynb` | unos 25 segundos | [`laboratorio_2/README.md`](laboratorio_2/README.md) |
+| Laboratorio 3 | PostgreSQL, la API de F3 y **Airflow** encendidos, con el DAG enlazado | `laboratorio_3/laboratorio_3.ipynb` | unos 10 minutos | [`laboratorio_3/README.md`](laboratorio_3/README.md) |
 
 La API simulada de F3 se enciende en una terminal aparte, desde la raíz del repositorio, y se deja corriendo:
 
@@ -516,7 +573,8 @@ Agregue `-p <puerto>` si su servidor no usa el 5432 (en el equipo del autor, `-p
 | `password authentication failed` | El usuario o la contraseña de `PG_URL` no coinciden con los de su PostgreSQL local. |
 | `KeyError: 'PG_URL'` | Falta el `.env` en la raíz del repositorio. |
 | `ModuleNotFoundError` (pandas, geopandas…) | El kernel seleccionado no es el del venv. Cámbielo en **Select Kernel**. |
-| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/` o `laboratorio_2/`, ambas en la raíz del repositorio) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
+| `ModuleNotFoundError: No module named 'hidrodatos'` | El notebook de cada laboratorio debe ejecutarse con su carpeta (`laboratorio_1/`, `laboratorio_2/` o `laboratorio_3/`, todas en la raíz del repositorio) como directorio de trabajo (es lo normal al abrirlo desde VS Code o Jupyter). |
+| `Airflow no encuentra el DAG hidrodatos_diario` (Laboratorio 3) | Airflow no está encendido, falta el enlace en su carpeta `dags/` o `AIRFLOW_BIN`/`AIRFLOW_HOME` del `.env` no apuntan a su instalación. Ver `laboratorio_3/README.md`, «Si algo falla». |
 | `La API no respondió después de 3 intentos` en los laboratorios | La API simulada de F3 no está encendida en el puerto 8000. Iníciela (ver arriba) y vuelva a ejecutar. |
 | `KeyError: 'id_subcuenca'` | El shapefile limita los nombres de columna a 10 caracteres: la clave se llama `id_subcuen`. |
 
@@ -529,5 +587,7 @@ Por diseño (ver `.gitignore`), no se versionan:
 - Archivos `.env` con credenciales reales.
 - El entorno virtual `venv/`.
 - Presentaciones, el cuaderno de trabajo en PDF, el ZIP de recursos y las plantillas del curso.
-- El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`, que el Laboratorio 2 amplía con la capa de calidad.
-- Material de actividades posteriores: catálogo v2 y muestra de la Actividad 2.1.
+- El código base del curso (`04 Código Base/`): el Laboratorio 1 lo usó como punto de partida y lo completó en el paquete `laboratorio_1/hidrodatos/`, que el Laboratorio 2 amplía con la capa de calidad y el Laboratorio 3 orquesta con Airflow.
+- La muestra de la Actividad 2.1 (no la usa ninguna actividad del repositorio).
+- La Actividad 3.1 (diseño del DAG): se entrega en el cuaderno; su resultado es la base del DAG del Laboratorio 3.
+- La instalación de Airflow (`~/airflow-local`): vive fuera del repositorio; solo se versiona el DAG.

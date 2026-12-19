@@ -1,0 +1,32 @@
+flowchart LR
+    classDef fue fill:#e5e7eb,stroke:#6b7280,color:#111
+    classDef bro fill:#8c5a2b,stroke:#8c5a2b,color:#fff
+    classDef sil fill:#6b7280,stroke:#6b7280,color:#fff
+    classDef gol fill:#a8860b,stroke:#a8860b,color:#fff
+    classDef q fill:#b42318,stroke:#b42318,color:#fff
+    F3["F3 · API /lecturas<br/>JSON paginado"]:::fue
+    F4["F4 · estaciones.gpkg<br/>EPSG:32617"]:::fue
+    F5["F5 · subcuencas.shp<br/>EPSG:4326"]:::fue
+    B3["bronze.lecturas_api"]:::bro
+    B4["bronze.estaciones"]:::bro
+    B5["bronze.subcuencas"]:::bro
+    Q1["quarantine.lecturas_rechazadas"]:::q
+    Q2["quarantine.geometrias_observadas"]:::q
+    S3["silver.lecturas"]:::sil
+    S4["silver.estaciones<br/>EPSG:4326"]:::sil
+    S5["silver.subcuencas"]:::sil
+    G["gold.lluvia_subcuenca_diaria"]:::gol
+    F3 -- extraer_lecturas --> B3
+    F4 -- extraer_geo --> B4
+    F5 -- extraer_geo --> B5
+    B3 -- validar_calidad --> Q1
+    B4 -- validar_geo --> Q2
+    B5 -- validar_geo --> Q2
+    B3 -- cargar_silver --> S3
+    Q1 -. excluye rechazados .-> S3
+    B4 -- cargar_silver --> S4
+    B5 -- cargar_silver --> S5
+    Q2 -. corrige o excluye .-> S4
+    S3 -- construir_gold --> G
+    S4 -- "construir_gold · ST_Within" --> G
+    S5 -- construir_gold --> G

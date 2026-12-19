@@ -19,10 +19,10 @@
 !/Recursos-Cuaderno-de-trabajo/
 /Recursos-Cuaderno-de-trabajo/*
 
-#    4a) Datasets usados en la Actividad 1.3
+#    4a) Datasets usados en las actividades y laboratorios
+#        (activos_catalogo_v2_esquema_cambiado.csv: falla 2 del Laboratorio 3)
 !/Recursos-Cuaderno-de-trabajo/01-Datasets/
-#        Archivos de actividades posteriores (no se usan en la 1.3)
-/Recursos-Cuaderno-de-trabajo/01-Datasets/F2_activos/activos_catalogo_v2_esquema_cambiado.csv
+#        Muestra de la Actividad 2.1 (no se usa en el repositorio)
 /Recursos-Cuaderno-de-trabajo/01-Datasets/F3_lecturas_api/muestra_actividad_2_1.csv
 
 #    4b) Scripts que crean y cargan la base (se ejecutan con psql)
@@ -39,6 +39,11 @@
 
 # 5c) Laboratorio No. 2 (calidad: reglas, Pandera, cuarentena y reporte)
 !/laboratorio_2/
+
+# 5c2) Laboratorio No. 3 (orquestación con Airflow, observabilidad, alertas y runbook)
+!/laboratorio_3/
+#    Registro local de alertas (se regenera en cada ejecución)
+/laboratorio_3/alertas.log
 
 # 5d) Proyecto QGIS con las capas geoespaciales y el script que exporta los mapas
 !/qgis/
