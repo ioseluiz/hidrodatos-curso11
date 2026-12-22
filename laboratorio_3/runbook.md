@@ -35,10 +35,6 @@ airflow dags trigger hidrodatos_diario
 # Ejecutar ahora simulando una falla (solo para pruebas)
 airflow dags trigger hidrodatos_diario --conf '{"simular": "api_caida"}'
 
-# Reprocesar una fecha (es seguro: el pipeline es idempotente)
-#   Airflow 2: airflow dags backfill -s 2026-11-20 -e 2026-11-20 hidrodatos_diario
-airflow backfill create --dag-id hidrodatos_diario --from-date 2026-11-20 --to-date 2026-11-20 --reprocess-behavior completed
-
 # Limpiar y reintentar solo una tarea fallida (y las que dependen de ella)
 airflow tasks clear hidrodatos_diario -t extraer_lecturas -s 2026-11-20 -e 2026-11-20 -d -y
 
@@ -47,11 +43,32 @@ airflow dags pause hidrodatos_diario
 airflow dags unpause hidrodatos_diario
 ```
 
-**Reprocesar datos ya cargados.** El pipeline lee **desde la marca de agua**, no por fecha. Para volver a leer un periodo de F1 o F3, retroceda su marca y lance una ejecución:
+### Reprocesar una fecha
+
+El pipeline lee **desde la marca de agua**, no por la fecha de la ejecución. Por eso `airflow backfill` (o `dags backfill` en Airflow 2) **no sirve** para reprocesar una fecha: lanza una ejecución con esa fecha lógica, pero lee lo mismo que una ejecución normal. Según el caso:
+
+**Caso A · El dato de origen cambió.** Retroceda la marca de la fuente a justo antes de la fecha y lance una ejecución. Ejemplo para las lecturas del 30/10/2026:
 
 ```sql
-UPDATE etl_control.watermark SET ultimo_valor = '2026-10-30 00:00' WHERE fuente = 'lecturas_api';
+UPDATE etl_control.watermark SET ultimo_valor = '2026-10-29 23:59:59' WHERE fuente = 'lecturas_api';
 ```
+
+```bash
+airflow dags trigger hidrodatos_diario
+```
+
+- Se vuelve a leer desde ese momento **en adelante**, pero el UPSERT solo escribe lo que cambió y Gold recalcula solo los días con cambios. Las demás fechas quedan igual.
+- Al terminar bien, la marca vuelve sola a su valor más reciente.
+- La lectura es estrictamente posterior a la marca (`>`): con `2026-10-30 00:00` se perdería la lectura de medianoche.
+- En F1 (`ordenes_trabajo`) la marca es `updated_at`, la fecha de modificación de la orden, no la de apertura.
+
+**Caso B · Solo hay que recalcular Gold** (Silver ya está correcto). Desde `laboratorio_3/`, con la fecha en `desde` y `hasta`:
+
+```bash
+../venv/bin/python -c "from hidrodatos import gold; print(gold.construir_gold('reproceso_2026-10-30', desde='2026-10-30', hasta='2026-10-30'))"
+```
+
+Borra e inserta solo ese día en los dos productos, en una transacción. Este comando no pasa por Airflow: no queda en la auditoría ni en el linaje, así que anótelo en la bitácora.
 
 ## 4. Fallas frecuentes
 
