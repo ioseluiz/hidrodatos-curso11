@@ -139,8 +139,8 @@ Las fallas se provocan con `airflow dags trigger hidrodatos_diario --conf '{"sim
 | FUENTE | BRONZE | SILVER | GOLD |
 |---|---|---|---|
 | F3 · API `/lecturas` (JSON paginado) — tarea `extraer_lecturas` | `bronze.lecturas_api` — `validar_calidad` envía los rechazos a `quarantine.lecturas_rechazadas` | `silver.lecturas` — `cargar_silver` excluye lo que está en cuarentena y hace UPSERT | `gold.lluvia_subcuenca_diaria` — `construir_gold` suma la lluvia diaria de las estaciones de cada subcuenca |
-| F4 · `estaciones.gpkg` (EPSG:32617) — tarea `extraer_geo` | `bronze.estaciones` — `validar_geo` registra hallazgos en `quarantine.geometrias_observadas` | `silver.estaciones` (transformada a EPSG:4326) | Une cada estación con su subcuenca con `ST_Within` |
-| F5 · `subcuencas.shp` (EPSG:4326) — tarea `extraer_geo` | `bronze.subcuencas` | `silver.subcuencas` (SC-07 corregida con `ST_MakeValid`) | Agrupa por subcuenca y día |
+| F4 · `estaciones.gpkg` (EPSG:32617) — tarea `extraer_geo` | `bronze.estaciones` — `validar_geo` registra hallazgos en `quarantine.geometrias_observadas` | `silver.estaciones` (en EPSG:32617, su sistema original) | Une cada estación con su subcuenca con `ST_Within` |
+| F5 · `subcuencas.shp` (EPSG:4326) — tarea `extraer_geo` | `bronze.subcuencas` | `silver.subcuencas` (reproyectada a EPSG:32617; SC-07 corregida con `ST_MakeValid`) | Agrupa por subcuenca y día |
 
 ![Linaje de gold.lluvia_subcuenca_diaria](evidencias/linaje_lluvia_subcuenca.png)
 

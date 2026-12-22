@@ -5,7 +5,7 @@
 | Fecha | Sesión | Tipo | Descripción | Acción · responsable |
 |---|---|---|---|---|
 | 12/12 | 1 | Ejecución | Perfilado de las cinco fuentes (Actividad 1.3): volumen, nulos, duplicados, rangos y CRS. | Hallazgos documentados en `actividad_1.3/` · J. L. Muñoz |
-| 12/12 | 1 | Decisión | F4 llega en EPSG:32617 y F5 en EPSG:4326: se homologa todo a EPSG:4326 en Silver. | Transformación en `sql/04d_silver_estaciones.sql` · J. L. Muñoz |
+| 12/12 | 1 | Decisión | F4 llega en EPSG:32617 y F5 en EPSG:4326: se homologa todo a EPSG:32617 en Silver. | Transformación en `sql/04e_silver_subcuencas.sql` (F5); `sql/04d_silver_estaciones.sql` la garantiza en F4 · J. L. Muñoz |
 | 15/12 | 1 | Decisión | F2 se carga completa (reemplazo) en cada ejecución: no tiene marca de tiempo de cambio. | `bronze.cargar_bronze` en modo reemplazo para F2, F4 y F5 · J. L. Muñoz |
 | 15/12 | 1 | Decisión | F1 y F3 se cargan por marca de agua (`updated_at` y `ts`) con UPSERT en Silver, para que repetir una ejecución no duplique datos. | `etl_control.watermark` y `ON CONFLICT` en Silver · J. L. Muñoz |
 | 15/12 | 1 | Cambio | El pipeline se reestructura en el paquete `hidrodatos` (un módulo por responsabilidad). | Laboratorio 1 · J. L. Muñoz |

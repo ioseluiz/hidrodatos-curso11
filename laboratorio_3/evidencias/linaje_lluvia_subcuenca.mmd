@@ -13,8 +13,8 @@ flowchart LR
     Q1["quarantine.lecturas_rechazadas"]:::q
     Q2["quarantine.geometrias_observadas"]:::q
     S3["silver.lecturas"]:::sil
-    S4["silver.estaciones<br/>EPSG:4326"]:::sil
-    S5["silver.subcuencas"]:::sil
+    S4["silver.estaciones<br/>EPSG:32617"]:::sil
+    S5["silver.subcuencas<br/>EPSG:32617"]:::sil
     G["gold.lluvia_subcuenca_diaria"]:::gol
     F3 -- extraer_lecturas --> B3
     F4 -- extraer_geo --> B4
